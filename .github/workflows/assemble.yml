@@ -12,6 +12,8 @@ jobs:
           cat part-* > MeoN-AI.apk
           ls -l MeoN-AI.apk
           rm part-*
+          git lfs install
+          git lfs track "MeoN-AI.apk"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
