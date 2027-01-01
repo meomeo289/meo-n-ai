@@ -1,0 +1,28 @@
+name: Assemble APK
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/assemble.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble and push APK v5.5 via Git LFS
+        run: |
+          set -eux
+          cat part-00 part-01 part-02 part-03 part-04 part-05 part-06 > MeoN-AI.apk
+          test "$(stat -c%s MeoN-AI.apk)" = "143784318"
+          rm part-00 part-01 part-02 part-03 part-04 part-05 part-06
+          rm .github/workflows/assemble.yml
+          git lfs install
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git lfs ls-files
+          git status --short
+          git commit -m "Update MeoN-AI.apk to v5.5"
+          git push
