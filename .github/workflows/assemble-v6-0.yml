@@ -1,0 +1,31 @@
+name: Assemble MeoN-AI v6.0
+
+on:
+  push:
+    paths:
+      - ".github/workflows/assemble-v6-0.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Assemble and replace MeoN-AI.apk via Git LFS
+        run: |
+          set -euo pipefail
+          git lfs install
+          cat part-00 part-01 part-02 part-03 part-04 part-05 part-06 > MeoN-AI.apk.new
+          test "$(stat -c%s MeoN-AI.apk.new)" = "143808894"
+          mv MeoN-AI.apk.new MeoN-AI.apk
+          rm -f part-00 part-01 part-02 part-03 part-04 part-05 part-06
+          rm -f .github/workflows/assemble-v6-0.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Replace MeoN-AI.apk v6.0 (LFS, 143808894 bytes) and clean up parts"
+          git push
