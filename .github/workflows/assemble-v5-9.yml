@@ -1,0 +1,52 @@
+name: Assemble MeoN-AI v5.9
+
+on:
+  push:
+    paths:
+      - ".github/workflows/assemble-v5-9.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: assemble-meon-ai-v5-9
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+      - name: Assemble and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f part-00
+          test -f part-01
+          test -f part-02
+          test -f part-03
+          test -f part-04
+          test -f part-05
+          test -f part-06
+          cat part-00 part-01 part-02 part-03 part-04 part-05 part-06 > MeoN-AI.apk.new
+          test "$(stat -c%s MeoN-AI.apk.new)" = "143804798"
+          mv MeoN-AI.apk.new MeoN-AI.apk
+          rm -f part-00 part-01 part-02 part-03 part-04 part-05 part-06
+          rm -f .github/workflows/assemble-v5-9.yml
+      - name: Commit assembled APK via LFS and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          git lfs install --local
+          git lfs track "*.apk"
+          git add .gitattributes MeoN-AI.apk
+          git add -u
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Replace MeoN-AI.apk with v5.9"
+          git push origin HEAD:main
