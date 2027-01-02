@@ -680,7 +680,9 @@ async function readStreamResponse(provider, res, req, opts){
     let obj; try{ obj=JSON.parse(payload); }catch(e){ return; }
     if(obj && obj.error){ errorData=obj; return; }
     const d=streamDelta(provider,obj);
-    if(d.text){ text+=d.text;
+    if(d.text){ const first=!text; text+=d.text;
+      if(first && wd && typeof wd.onFirstToken==='function'){
+        try{ wd.onFirstToken(); }catch(e){} }
       if(opts && typeof opts.onToken==='function'){
         try{ opts.onToken(text); }catch(e){} } }
     if(d.id) id=d.id;
@@ -688,8 +690,16 @@ async function readStreamResponse(provider, res, req, opts){
     if(d.finishReason) finishReason=d.finishReason;
     if(d.blockReason) blockReason=d.blockReason;
   };
+  const wd=opts && opts._wd;
   for(;;){
-    const {done,value}=await reader.read();
+    let chunk;
+    if(wd){
+      const now=Date.now();
+      const wait=Math.min(text?wd.stallMs:(wd.firstDeadlineAt-now), wd.attemptDeadlineAt-now);
+      chunk=await raceDeadline(reader.read(), wait,
+        text?'stream-stall':'first-token', wd.controller, ()=>text);
+    } else chunk=await reader.read();
+    const {done,value}=chunk;
     if(done) break;
     buf+=decoder.decode(value,{stream:true});
     let i;
@@ -776,6 +786,80 @@ function busyStatus(provider, banglish){
     ? label+' busy ache bro, abar try kortesi\u2026'
     : label+' is busy, trying again\u2026';
 }
+/* Watchdog: live evidence — Gemini queued under high demand (a real 503,
+   a >3-minute non-stream answer, then a ~4-minute silent "Thinking…").
+   There was NO timeout on fetch or on the stream reader, so a queued model
+   hung the chat forever with no status, error, or proof. Every provider now
+   gets a first-token/first-response deadline, a stall deadline once words
+   are flowing, a per-attempt cap, and an overall deadline across retries.
+   On timeout the request is aborted and retried ONCE with the SAME selected
+   brain (Gemini: non-streaming on another Gemini Flash model, same Google
+   host, temporary — the saved model is not overwritten; others: same
+   provider/model, non-streaming). Never another brain/provider. */
+function watchdogLimits(opts){
+  const task=(opts && opts.task)||'chat';
+  const d = task==='file' ? {firstMs:60000,stallMs:45000,attemptMs:120000,totalMs:190000}
+    : task==='test' ? {firstMs:20000,stallMs:20000,attemptMs:30000,totalMs:50000}
+    : {firstMs:25000,stallMs:30000,attemptMs:75000,totalMs:110000};
+  if(opts){
+    if(Number(opts.firstByteMs)>0) d.firstMs=Number(opts.firstByteMs);
+    if(Number(opts.stallMs)>0) d.stallMs=Number(opts.stallMs);
+    if(Number(opts.attemptMs)>0) d.attemptMs=Number(opts.attemptMs);
+    if(Number(opts.overallMs)>0) d.totalMs=Number(opts.overallMs);
+  }
+  return d;
+}
+function slowWaitStatus(provider, banglish){
+  const label=PROVIDERS[provider].label;
+  return banglish
+    ? label+' ektu deri kortese bro, wait koro\u2026'
+    : label+' is taking a while, please wait\u2026';
+}
+function slowStatus(provider, banglish){
+  const label=PROVIDERS[provider].label;
+  return banglish
+    ? label+' deri kortese bro, abar try kortesi\u2026'
+    : label+' is taking too long, trying again\u2026';
+}
+function slowMessage(provider, banglish){
+  const label=PROVIDERS[provider].label;
+  return banglish
+    ? label+' onek deri kortese \u2014 server busy/queue te atke ache mone hoy, tai reply ashe ni. Kichukhn pore abar try koro, ba onno AI select koro. I did not use another brain.'
+    : label+' is taking too long \u2014 its server looks busy/queued, so no reply arrived. Try again in a little while, or select another AI. I did not use another brain.';
+}
+/* Temporary same-brain alternate for a queued Gemini model. Known fast
+   Flash ids only; if the key cannot use it, model discovery takes over.
+   The proof line names whichever model actually answered. */
+function geminiAltModel(model){
+  const m=normalizeGeminiModel(model).toLowerCase();
+  if(m==='gemini-2.5-flash') return 'gemini-2.5-flash-lite';
+  return 'gemini-2.5-flash';
+}
+function timeoutError(phase, partialText){
+  const e=new Error('Meo.N watchdog timeout ('+phase+')');
+  e.meonTimeout=true; e.phase=phase; e.partialText=partialText||'';
+  return e;
+}
+/* Race a promise against a deadline and abort the underlying request.
+   The race matters even if fetch ignores the abort signal (stubbed or
+   proxied fetch): the chat must never wait silently past the deadline. */
+function raceDeadline(promise, ms, phase, controller, partialFn){
+  if(!(ms>0)) return Promise.reject(timeoutError(phase, partialFn?partialFn():''));
+  let timer=null;
+  const deadline=new Promise((_,reject)=>{
+    timer=setTimeout(()=>{
+      if(controller){ try{ controller.abort(); }catch(e){} }
+      reject(timeoutError(phase, partialFn?partialFn():''));
+    }, ms);
+  });
+  return Promise.race([promise,deadline]).finally(()=>clearTimeout(timer));
+}
+async function fetchWithDeadline(fetchFn, url, init, ms){
+  const controller=(typeof AbortController!=='undefined')?new AbortController():null;
+  const i2=Object.assign({},init);
+  if(controller) i2.signal=controller.signal;
+  return raceDeadline(Promise.resolve().then(()=>fetchFn(url,i2)), ms, 'discovery', controller);
+}
 function isModelError(status, data){
   if(status===404 || status===410) return true;
   const msg = providerError('groq', status, data).toLowerCase();
@@ -785,6 +869,11 @@ function isModelError(status, data){
 }
 
 async function callBrain(provider, key, model, messages, fetchFn, extra, _retried, _opts){
+  const opts=Object.assign({},_opts);
+  if(!opts.deadlineAt) opts.deadlineAt=Date.now()+watchdogLimits(opts).totalMs;
+  return callBrainAttempt(provider, key, model, messages, fetchFn, extra, _retried, opts);
+}
+async function callBrainAttempt(provider, key, model, messages, fetchFn, extra, _retried, _opts){
   const g = guardSelected(provider, key, extra);
   if(!g.ok) return { ok:false, error:g.error, proof:'' };
   if(provider==='custom' && !(model && String(model).trim()))
@@ -822,16 +911,36 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     }
     return { ok:true, text:parsed.text, proof:parsed.proof, modelUsed:req.model };
   };
+  const wd=watchdogLimits(_opts);
+  const attemptStart=Date.now();
+  const firstDeadlineAt=attemptStart+wd.firstMs;
+  const attemptDeadlineAt=Math.min(_opts.deadlineAt||Infinity, attemptStart+wd.attemptMs);
+  const controller=(typeof AbortController!=='undefined')?new AbortController():null;
+  if(controller) req.init.signal=controller.signal;
+  const statusFn=_opts && typeof _opts.onStatus==='function' ? _opts.onStatus : null;
+  /* Never silent: if no first words in ~12s, say so in his language. */
+  let earlyTimer=null;
+  if(statusFn && wd.firstMs>14000){
+    earlyTimer=setTimeout(()=>{ try{ statusFn(slowWaitStatus(provider,_opts.banglish)); }catch(e){} },12000);
+  }
+  const clearEarly=()=>{ if(earlyTimer){ clearTimeout(earlyTimer); earlyTimer=null; } };
+  try{
   let res;
-  try { res = await fetchFn(req.url, req.init); }
-  catch(e){ return { ok:false, error:PROVIDERS[provider].label+' could not be reached from this browser ('+(e.message||e)+'). This can mean no connection, or '+PROVIDERS[provider].label+' blocks direct browser calls (CORS) \u2014 the key may still be fine. I did not use another brain.', proof:'' }; }
+  try { res = await raceDeadline(Promise.resolve().then(()=>fetchFn(req.url, req.init)),
+      Math.min(firstDeadlineAt,attemptDeadlineAt)-Date.now(), 'first-response', controller); }
+  catch(e){
+    if(e && e.meonTimeout) throw e;
+    return { ok:false, error:PROVIDERS[provider].label+' could not be reached from this browser ('+(e.message||e)+'). This can mean no connection, or '+PROVIDERS[provider].label+' blocks direct browser calls (CORS) \u2014 the key may still be fine. I did not use another brain.', proof:'' }; }
   if(res.ok && req.stream && res.body && typeof res.body.getReader==='function'){
-    const parsed = await readStreamResponse(provider, res, req, _opts);
+    const parsed = await readStreamResponse(provider, res, req,
+      Object.assign({},_opts,{_wd:{firstDeadlineAt,attemptDeadlineAt,
+        stallMs:wd.stallMs,controller,onFirstToken:clearEarly}}));
     if(parsed.errorData)
       return { ok:false, error:quotaMessage(provider, res.status, parsed.errorData, _opts && _opts.banglish), proof:parsed.proof };
     return finish(parsed);
   }
-  const raw = await res.text();
+  const raw = await raceDeadline(res.text(),
+    Math.min(firstDeadlineAt,attemptDeadlineAt)-Date.now(), 'response-body', controller);
   let data; try { data = JSON.parse(raw); } catch(e){ data = raw; }
   if(!res.ok){
     /* A model that rejects thinking/reasoning/stream config: retry ONCE with
@@ -855,8 +964,8 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
       }
       if(provider==='gemini' && key && !(_opts && _opts.altModelTried)){
         try{
-          const mr=await fetchFn('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
-            { method:'GET', headers:{ 'x-goog-api-key':key } });
+          const mr=await fetchWithDeadline(fetchFn,'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+            { method:'GET', headers:{ 'x-goog-api-key':key } },10000);
           const mdata=JSON.parse(await mr.text());
           const ids=((mdata && mdata.models)||[])
             .filter(x=>x && Array.isArray(x.supportedGenerationMethods) &&
@@ -896,8 +1005,8 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     const base = providerBase(provider, extra);
     if(isModelError(res.status, data) && key && !_retried && provider==='gemini'){
       try{
-        const mr = await fetchFn('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
-          { method:'GET', headers:{ 'x-goog-api-key':key } });
+        const mr = await fetchWithDeadline(fetchFn,'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+          { method:'GET', headers:{ 'x-goog-api-key':key } },10000);
         const mdata = JSON.parse(await mr.text());
         const ids = ((mdata && mdata.models) || [])
           .filter(x=>x && Array.isArray(x.supportedGenerationMethods) &&
@@ -925,9 +1034,9 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     }
     if(isModelError(res.status, data) && provider==='claude' && key && !_retried){
       try{
-        const mr = await fetchFn('https://api.anthropic.com/v1/models?limit=100',
+        const mr = await fetchWithDeadline(fetchFn,'https://api.anthropic.com/v1/models?limit=100',
           { method:'GET', headers:{ 'x-api-key':key, 'anthropic-version':'2023-06-01',
-            'anthropic-dangerous-direct-browser-access':'true' } });
+            'anthropic-dangerous-direct-browser-access':'true' } },10000);
         const mdata = JSON.parse(await mr.text());
         const ids = ((mdata && mdata.data) || []).map(x=>x && x.id).filter(Boolean)
           .filter(id=>id!==req.model && /claude/i.test(id));
@@ -941,8 +1050,8 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     }
     if(isModelError(res.status, data) && /\/chat\/completions$/.test(base) && key && !_retried){
       try{
-        const mr = await fetchFn(base.replace(/\/chat\/completions$/,'/models'),
-          { method:'GET', headers:{ Authorization:'Bearer '+key } });
+        const mr = await fetchWithDeadline(fetchFn,base.replace(/\/chat\/completions$/,'/models'),
+          { method:'GET', headers:{ Authorization:'Bearer '+key } },10000);
         const mdata = JSON.parse(await mr.text());
         const ids = ((mdata && mdata.data) || []).map(x=>x && x.id).filter(Boolean)
           .filter(id=>id!==req.model && !/whisper|tts|embed|guard|moderation|rerank|classify|audio|image|transcri/i.test(id));
@@ -959,6 +1068,38 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     return { ok:false, error:quotaMessage(provider, res.status, data, _opts && _opts.banglish), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
   }
   return finish(parseResponse(provider, res.status, data, req.model));
+  }catch(e){
+    if(!e || !e.meonTimeout) throw e;
+    const banglish=_opts && _opts.banglish;
+    const partial=String(e.partialText||'').trim();
+    const timeoutProof='Proof: '+provider+' · '+
+      (PROVIDERS[provider].host==='custom'?'custom endpoint':PROVIDERS[provider].host)+
+      ' · '+req.model+' · timeout ('+e.phase+')';
+    const partialResult=()=>({ ok:true,
+      text:partial+'\n\n'+(banglish?'(Reply ta majhkhane theme geche bro \u2014 '+PROVIDERS[provider].label+' deri korchilo.)'
+        :'(The reply stopped midway \u2014 '+PROVIDERS[provider].label+' was too slow.)'),
+      proof:timeoutProof, modelUsed:req.model });
+    const retries=(_opts && _opts.watchdogRetries)||0;
+    const remaining=(_opts.deadlineAt||0)-Date.now();
+    if(retries<1 && remaining>8000){
+      if(statusFn){ try{ statusFn(slowStatus(provider,banglish)); }catch(err){} }
+      const retryOpts=Object.assign({},_opts,{watchdogRetries:retries+1,noStream:true});
+      let retry;
+      if(provider==='gemini'){
+        const alt=geminiAltModel(req.model);
+        retryOpts.altModelTried=true;
+        retry=await callBrain(provider, key, alt, messages, fetchFn, extra, true, retryOpts);
+        if(retry.ok){ retry.modelUsed=alt; retry.temporaryModel=true; }
+      } else {
+        retry=await callBrain(provider, key, req.model, messages, fetchFn, extra, _retried, retryOpts);
+      }
+      if(retry.ok) return retry;
+      if(partial && _opts.task!=='file') return partialResult();
+      return retry;
+    }
+    if(partial && _opts.task!=='file') return partialResult();
+    return { ok:false, error:slowMessage(provider,banglish), proof:timeoutProof };
+  }finally{ clearEarly(); }
 }
 
 function validateBrowsePlan(raw){
@@ -1384,7 +1525,7 @@ async function makeFileWithBrain(provider, key, model, task, filename, ext, skil
   return { ok:true, record, proof:r.proof||'', modelUsed:r.modelUsed, temporaryModel:!!r.temporaryModel, attempts };
 }
 
-const api = { PROVIDERS, SYSTEM, MAX_TOKENS, maxTokensFor, tokenCapFor, desiredMaxTokens, isComplexTask, trimMessages, geminiThinkingConfig, reasoningEffort, STREAM_PROVIDERS, wantsStream, streamDelta, isTokenLimitError, parseTokenLimit, quotaKind, quotaMessage, isOverloadError, busyMessage, busyStatus, isModelError, normalizeMessages, contentText, providerBase, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBanglish, detectCapability, capabilityAnswer, isBrowseTask, validateFileContent, makeFileWithBrain,
+const api = { PROVIDERS, SYSTEM, MAX_TOKENS, maxTokensFor, tokenCapFor, desiredMaxTokens, isComplexTask, trimMessages, geminiThinkingConfig, reasoningEffort, STREAM_PROVIDERS, wantsStream, streamDelta, isTokenLimitError, parseTokenLimit, quotaKind, quotaMessage, isOverloadError, busyMessage, busyStatus, watchdogLimits, slowWaitStatus, slowStatus, slowMessage, geminiAltModel, isModelError, normalizeMessages, contentText, providerBase, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBanglish, detectCapability, capabilityAnswer, isBrowseTask, validateFileContent, makeFileWithBrain,
   FILE_TYPES, FILE_STORE_CAP, FILE_STORE_MAX, MAKE_FILES_SKILL, sanitizeFilename, detectFileTask,
   unsupportedFileMessage, fileTaskPrompt, extractFileContent, parseMultiFile, crc32, makeZipBytes,
   textToPdfBytes, bytesToBase64, base64ToBytes, formatBytes, filePayload, buildFileRecord };
@@ -1605,13 +1746,17 @@ async function send(spoken){
        connection test passed — "connects but does not work". */
     /* Stream the reply into the placeholder as it arrives (providers that
        support it), instead of a blank "Thinking…" until the full answer. */
-    let lastPaint=0;
+    let lastPaint=0, lastPartial='';
     result = await askBrain(contextMessages().slice(0,-1), L.isBanglish(text), partial=>{
+      lastPartial=partial;
       c.messages[c.messages.length-1]={role:'assistant',content:partial};
       const now=Date.now();
       if(now-lastPaint>80){ lastPaint=now; renderMessages(); }
     }, 'chat', status=>{
-      c.messages[c.messages.length-1]={role:'assistant',content:status};
+      /* Slow/busy status must show even before first words, and must not
+         wipe words that already streamed in. */
+      c.messages[c.messages.length-1]={role:'assistant',
+        content:lastPartial ? lastPartial+'\n\n'+status : status};
       renderMessages();
     });
     c.messages[c.messages.length-1]={role:'assistant',content:result.ok?result.text:result.error,proof:result.proof||''};
@@ -1622,7 +1767,10 @@ async function send(spoken){
 
 /* ---------- Browse tasks: plan -> approve -> open steps -> checklist ---------- */
 async function makeBrowsePlan(task, fromChat){
-  const r=await askBrain([{role:'user',content:L.browsePlanPrompt(task)}], L.isBanglish(task), null, 'browse');
+  const r=await askBrain([{role:'user',content:L.browsePlanPrompt(task)}], L.isBanglish(task), null, 'browse',
+    status=>{ if(fromChat){ const c=currentChat();
+        if(c){ c.messages[c.messages.length-1]={role:'assistant',content:status}; renderMessages(); } }
+      else $('browsePlan').innerHTML='<p class="muted">'+esc(status)+'</p>'; });
   if(!r.ok) return { message:r.error, proof:r.proof };
   const plan=L.validateBrowsePlan(r.text);
   if(!plan.ok) return { message:plan.error+' The selected brain answered, but not with a usable plan.', proof:r.proof };
@@ -1779,7 +1927,7 @@ async function testKey(p){
   const r=await L.callBrain(p,keys[p]||'',models[p]||'',
     [{role:'user',content:'Hi'},{role:'assistant',content:'Hello!'},
      {role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'',false,brainOpts(p,models[p],false,'test'));
-  if(r.ok && r.modelUsed && r.modelUsed!==models[p]){ models[p]=r.modelUsed; persistKeys(); }
+  if(r.ok && r.modelUsed && !r.temporaryModel && r.modelUsed!==models[p]){ models[p]=r.modelUsed; persistKeys(); }
   keyMsg[p]=r.ok?('Saved \u2713 Connected. '+r.proof):('Saved \u2713 but connection failed: '+r.error);
   renderKeys(p); renderBrain();
 }
