@@ -355,6 +355,10 @@ function correctTranscript(t){
   return s.replace(/\s+/g,' ').trim();
 }
 
+function cleanKey(k){
+  return String(k||'').trim().replace(/^Bearer\s+/i,'').replace(/^["']|["']$/g,'').replace(/\s+/g,'');
+}
+
 function guardSelected(provider, key, extra){
   const p = PROVIDERS[provider];
   if(!p) return { ok:false, error:'Unknown brain selected.' };
@@ -433,16 +437,39 @@ function providerError(provider, status, data){
 async function callBrain(provider, key, model, messages, fetchFn, extra){
   const g = guardSelected(provider, key, extra);
   if(!g.ok) return { ok:false, error:g.error, proof:'' };
-  const req = buildRequest(provider, key && String(key).trim(), model, messages, extra);
+  key = cleanKey(key);
+  const req = buildRequest(provider, key, model, messages, extra);
   let res;
   try { res = await fetchFn(req.url, req.init); }
   catch(e){ return { ok:false, error:PROVIDERS[provider].label+' could not be reached ('+(e.message||e)+'). I did not use another brain.', proof:'' }; }
   const raw = await res.text();
   let data; try { data = JSON.parse(raw); } catch(e){ data = raw; }
-  if(!res.ok) return { ok:false, error:providerError(provider, res.status, data), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
+  if(!res.ok){
+    // Model gone / no access (e.g. Groq 404): ask the SAME provider which models
+    // this key can use, retry once with one of those. Never another brain.
+    const base = PROVIDERS[provider].base || '';
+    if(res.status===404 && /\/chat\/completions$/.test(base) && key){
+      try{
+        const mr = await fetchFn(base.replace(/\/chat\/completions$/,'/models'),
+          { method:'GET', headers:{ Authorization:'Bearer '+key } });
+        const mdata = JSON.parse(await mr.text());
+        const ids = ((mdata && mdata.data) || []).map(x=>x && x.id).filter(Boolean)
+          .filter(id=>id!==req.model && !/whisper|tts|embed|guard|moderation/i.test(id));
+        const pref = ['llama-3.3-70b','llama-3.1-8b','qwen','llama','mixtral','gemma','gpt-oss','deepseek','kimi'];
+        ids.sort((a,b)=>{ const ia=pref.findIndex(x=>a.toLowerCase().includes(x)), ib=pref.findIndex(x=>b.toLowerCase().includes(x));
+          return (ia<0?99:ia)-(ib<0?99:ib); });
+        if(mr.ok && ids.length){
+          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra);
+          if(retry.ok) retry.modelUsed = ids[0];
+          return retry;
+        }
+      }catch(e){ /* fall through to the exact provider error below */ }
+    }
+    return { ok:false, error:providerError(provider, res.status, data), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
+  }
   const parsed = parseResponse(provider, res.status, data, req.model);
   if(!parsed.text) return { ok:false, error:PROVIDERS[provider].label+' returned an empty answer. I did not use another brain.', proof:parsed.proof };
-  return { ok:true, text:parsed.text, proof:parsed.proof };
+  return { ok:true, text:parsed.text, proof:parsed.proof, modelUsed:req.model };
 }
 
 function validateBrowsePlan(raw){
@@ -486,7 +513,7 @@ function isBrowseTask(text){
          /\b(browse|open|go to|search|website|site|\.com|\.bd|youtube|facebook|messenger|brave)\b/i.test(text||'');
 }
 
-const api = { PROVIDERS, SYSTEM, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask };
+const api = { PROVIDERS, SYSTEM, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask };
 if(typeof module!=='undefined' && module.exports) module.exports = api;
 if(typeof window!=='undefined') window.MeonLogic = api;
 
@@ -496,7 +523,8 @@ if(typeof window!=='undefined') window.MeonLogic = api;
 const L = window.MeonLogic, $ = id => document.getElementById(id);
 const store = {
   get(k,d){ try{ const v=localStorage.getItem('meon-web-'+k); return v===null?d:JSON.parse(v);}catch(e){return d;} },
-  set(k,v){ try{ localStorage.setItem('meon-web-'+k,JSON.stringify(v)); }catch(e){} }
+  set(k,v){ try{ localStorage.setItem('meon-web-'+k,JSON.stringify(v));
+      return localStorage.getItem('meon-web-'+k)===JSON.stringify(v); }catch(e){ return false; } }
 };
 let brain = store.get('brain','groq');
 let keys = store.get('keys',{}), models = store.get('models',{}), extras = store.get('extras',{});
@@ -686,28 +714,58 @@ async function transcribe(blob){
 $('micBtn').onclick=toggleMic;
 
 /* ---------- Settings: keys (user pastes own, browser only) ---------- */
-function renderKeys(){
+let keyMsg = {};
+function persistKeys(){
+  const ok = store.set('keys',keys) && store.set('models',models) && store.set('extras',extras);
+  return ok;
+}
+function saveKeyFrom(p){
+  const v=L.cleanKey($('key-'+p).value);
+  if(v) keys[p]=v;
+  models[p]=$('model-'+p).value.trim();
+  const ex=$('extra-'+p); if(ex) extras[p]=ex.value.trim();
+  if(!keys[p] && L.PROVIDERS[p].needsKey){
+    keyMsg[p]='Paste your '+L.PROVIDERS[p].label+' key first, then press Save.';
+    renderKeys(p); return false;
+  }
+  if(!persistKeys()){
+    keyMsg[p]='Could NOT save in this browser (storage blocked). Open the live https page in Brave, not a private window, and try again.';
+    renderKeys(p); return false;
+  }
+  keyMsg[p]='Saved \u2713 '+L.PROVIDERS[p].label+' key is saved in this browser.';
+  renderKeys(p); renderBrain();
+  return true;
+}
+function renderKeys(openP){
   $('keyRows').innerHTML=Object.keys(L.PROVIDERS).map(p=>{ const P=L.PROVIDERS[p];
-    return '<details class="key-row"'+(p===brain?' open':'')+'><summary><strong>'+esc((P.rank?P.rank+'. ':'')+P.label)+'</strong> <span class="key-status">'+(P.needsKey?(keys[p]?'Key saved in this browser':'No key saved'):(keys[p]?'Optional key saved':'No key needed'))+'</span></summary>'+
-    '<p class="muted">'+esc(P.why?P.why+' ':'')+esc(P.free||'')+(P.keyUrl?' <a href="'+esc(P.keyUrl)+'" target="_blank" rel="noopener">Get key ↗</a>':'')+'</p>'+
-    '<div class="row"><input type="password" id="key-'+p+'" placeholder="'+(P.needsKey?'Paste your ':'Optional ')+esc(P.label)+' API key" autocomplete="off">'+
+    return '<details class="key-row"'+((p===brain||p===openP)?' open':'')+'><summary><strong>'+esc((P.rank?P.rank+'. ':'')+P.label)+'</strong> <span class="key-status">'+(P.needsKey?(keys[p]?'Key saved in this browser':'No key saved'):(keys[p]?'Optional key saved':'No key needed'))+'</span></summary>'+
+    '<p class="muted">'+esc(P.why?P.why+' ':'')+esc(P.free||'')+(P.keyUrl?' <a href="'+esc(P.keyUrl)+'" target="_blank" rel="noopener">Get key \u2197</a>':'')+'</p>'+
+    '<div class="row"><input type="password" id="key-'+p+'" placeholder="'+(keys[p]?'\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 saved \u2014 paste a new key to replace':(P.needsKey?'Paste your ':'Optional ')+esc(P.label)+' API key')+'" autocomplete="off">'+
     '<input type="text" id="model-'+p+'" placeholder="Model" value="'+esc(models[p]||P.defaultModel)+'"></div>'+
     (P.extraLabel?'<div class="row"><input type="text" id="extra-'+p+'" placeholder="'+esc(P.extraLabel)+'" value="'+esc(extras[p]||'')+'"></div>':'')+
-    '<div class="row"><button class="primary-btn" data-savekey="'+p+'">Save</button>'+
+    '<div class="row"><button class="primary-btn" data-savekey="'+p+'">Save &amp; test connection</button>'+
     '<button class="ghost-btn" data-testkey="'+p+'">Test '+esc(P.label)+'</button>'+
-    '<button class="ghost-btn" data-delkey="'+p+'">Delete key</button><span class="key-status" id="keymsg-'+p+'"></span></div></details>'; }).join('');
-  document.querySelectorAll('[data-savekey]').forEach(b=>b.onclick=()=>{ const p=b.dataset.savekey;
-    const v=$('key-'+p).value.trim(); if(v) keys[p]=v; models[p]=$('model-'+p).value.trim();
-    const ex=$('extra-'+p); if(ex) extras[p]=ex.value.trim();
-    store.set('keys',keys); store.set('models',models); store.set('extras',extras); renderKeys(); renderBrain(); });
-  document.querySelectorAll('[data-delkey]').forEach(b=>b.onclick=()=>{ delete keys[b.dataset.delkey]; store.set('keys',keys); renderKeys(); renderBrain(); });
+    '<button class="ghost-btn" data-delkey="'+p+'">Delete key</button><span class="key-status" id="keymsg-'+p+'">'+esc(keyMsg[p]||'')+'</span></div></details>'; }).join('');
+  // Auto-save as soon as a key is pasted/typed (no need to hunt for Save).
+  Object.keys(L.PROVIDERS).forEach(p=>{ const inp=$('key-'+p); if(!inp) return;
+    let t=null;
+    inp.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(()=>{
+      if(L.cleanKey(inp.value)) saveKeyFrom(p); },700); });
+    inp.addEventListener('paste',()=>setTimeout(()=>{ if(L.cleanKey(inp.value)) saveKeyFrom(p); },50));
+  });
+  document.querySelectorAll('[data-savekey]').forEach(b=>b.onclick=async()=>{ const p=b.dataset.savekey;
+    if(saveKeyFrom(p)) await testKey(p); });
+  document.querySelectorAll('[data-delkey]').forEach(b=>b.onclick=()=>{ const p=b.dataset.delkey;
+    delete keys[p]; keyMsg[p]='Key deleted.'; persistKeys(); renderKeys(p); renderBrain(); });
   document.querySelectorAll('[data-testkey]').forEach(b=>b.onclick=async()=>{ const p=b.dataset.testkey;
-    const v=$('key-'+p).value.trim(); if(v) keys[p]=v; models[p]=$('model-'+p).value.trim();
-    const ex=$('extra-'+p); if(ex) extras[p]=ex.value.trim();
-    store.set('keys',keys); store.set('models',models); store.set('extras',extras);
-    $('keymsg-'+p).textContent='Testing '+L.PROVIDERS[p].label+'…';
-    const r=await L.callBrain(p,keys[p]||'',models[p]||'',[{role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'');
-    $('keymsg-'+p).textContent=r.ok?('Works. '+r.proof):r.error; renderBrain(); });
+    if(saveKeyFrom(p)) await testKey(p); });
+}
+async function testKey(p){
+  keyMsg[p]='Saved \u2713 Testing direct connection to '+L.PROVIDERS[p].label+'\u2026'; renderKeys(p);
+  const r=await L.callBrain(p,keys[p]||'',models[p]||'',[{role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'');
+  if(r.ok && r.modelUsed && r.modelUsed!==models[p]){ models[p]=r.modelUsed; persistKeys(); }
+  keyMsg[p]=r.ok?('Saved \u2713 Connected. '+r.proof):('Saved \u2713 but connection failed: '+r.error);
+  renderKeys(p); renderBrain();
 }
 
 /* ---------- Sidebar / views / misc ---------- */
