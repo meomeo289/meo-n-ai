@@ -224,7 +224,7 @@ input[type=range]{accent-color:var(--clay)}
 
     <div class="side-foot">
       <span class="avatar"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#D97757"/><path d="M14.5 19 11.8 7.6c-.2-1 .8-1.7 1.7-1.2L21 11.2M33.5 19l2.7-11.4c.2-1-.8-1.7-1.7-1.2L27 11.2" fill="#FAF3E7"/><path d="M15.2 15.8 14 10.4l4.4 2.8M32.8 15.8 34 10.4l-4.4 2.8" fill="#E8A58C"/><ellipse cx="24" cy="27.5" rx="13" ry="11" fill="#FAF3E7"/><path d="M17.4 26.6c.9-1.1 2.3-1.1 3.2 0M27.4 26.6c.9-1.1 2.3-1.1 3.2 0" fill="none" stroke="#2A2521" stroke-width="1.9" stroke-linecap="round"/><path d="M22.7 30.4h2.6L24 32.1z" fill="#C15F3C"/><path d="M24 32.1v1.1M24 33.2c-.8 1-2.2 1.1-3.1.3M24 33.2c.8 1 2.2 1.1 3.1.3" fill="none" stroke="#2A2521" stroke-width="1.4" stroke-linecap="round"/><path d="M8.6 29.4l5 .8M9.4 33.6l4.8-1M39.4 29.4l-5 .8M38.6 33.6l-4.8-1" stroke="#FAF3E7" stroke-width="1.6" stroke-linecap="round"/></svg></span>
-      <span class="side-foot-text"><strong>Meon</strong><small id="brainFoot">Brain: Free</small></span>
+      <span class="side-foot-text"><strong>Meon</strong><small id="brainFoot">Brain: 1. Groq</small></span>
       <span id="brainDot" class="dot" aria-hidden="true"></span>
     </div>
   </aside>
@@ -295,7 +295,7 @@ input[type=range]{accent-color:var(--clay)}
     <section id="view-settings" class="view page">
       <h2>Settings</h2>
       <h3>Brain &amp; keys</h3>
-      <p class="muted">All free-API brains are here. Paste your own key for the one you select — keys stay in this browser only, never put a key in chat. Only the selected brain works; if its key is missing or fails, Meon stops and shows the exact error instead of silently using another brain. Free limits and models change, so every model name is editable. A Gemini or Claude subscription does not include API access.</p>
+      <p class="muted">All free-API brains are here, ranked best first (1 to 16). Claude is paid and Custom is your own endpoint, so they are unranked at the end. Paste your own key for the one you select — keys stay in this browser only, never put a key in chat. Only the selected brain works; if its key is missing or fails, Meon stops and shows the exact error instead of silently using another brain. Free limits and models change, so every model name is editable. A Gemini or Claude subscription does not include API access.</p>
       <div id="keyRows"></div>
       <h3>Voice</h3>
       <div class="setting-row"><label>Voice</label><select id="voiceSelect"></select><button id="voiceTest" class="ghost-btn">Test voice</button></div>
@@ -313,24 +313,26 @@ input[type=range]{accent-color:var(--clay)}
 'use strict';
 /* Meo.N web — pure logic, shared by browser + node tests. No keys in this file. */
 const PROVIDERS = {
-  free:       { label:'Free (Pollinations)', host:'text.pollinations.ai', defaultModel:'openai', needsKey:false, free:'No key. Third-party endpoint — do not send secrets.' },
-  llm7:       { label:'LLM7 Free', host:'api.llm7.io', defaultModel:'default', needsKey:false, optionalKey:true, base:'https://api.llm7.io/v1/chat/completions', free:'Free, key optional for higher limits.', keyUrl:'https://token.llm7.io/' },
-  gemini:     { label:'Gemini', host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true, free:'Free tier in AI Studio (limits by model/region).', keyUrl:'https://aistudio.google.com/apikey' },
-  groq:       { label:'Groq', host:'api.groq.com', defaultModel:'llama-3.3-70b-versatile', needsKey:true, base:'https://api.groq.com/openai/v1/chat/completions', free:'Free tier, no card.', keyUrl:'https://console.groq.com/keys' },
-  openrouter: { label:'OpenRouter Free', host:'openrouter.ai', defaultModel:'meta-llama/llama-3.3-70b-instruct:free', needsKey:true, base:'https://openrouter.ai/api/v1/chat/completions', free:'Use a model ending :free (DeepSeek, Kimi, GPT-OSS, Llama).', keyUrl:'https://openrouter.ai/keys' },
-  cerebras:   { label:'Cerebras', host:'api.cerebras.ai', defaultModel:'llama-3.3-70b', needsKey:true, base:'https://api.cerebras.ai/v1/chat/completions', free:'Free tier, very fast.', keyUrl:'https://cloud.cerebras.ai/' },
-  mistral:    { label:'Mistral', host:'api.mistral.ai', defaultModel:'mistral-small-latest', needsKey:true, base:'https://api.mistral.ai/v1/chat/completions', free:'Free Experiment tier.', keyUrl:'https://console.mistral.ai/api-keys' },
-  cohere:     { label:'Cohere', host:'api.cohere.com', defaultModel:'command-r-plus', needsKey:true, base:'https://api.cohere.com/compatibility/v1/chat/completions', free:'Trial key, limited calls.', keyUrl:'https://dashboard.cohere.com/api-keys' },
-  huggingface:{ label:'Hugging Face', host:'router.huggingface.co', defaultModel:'meta-llama/Llama-3.3-70B-Instruct', needsKey:true, base:'https://router.huggingface.co/v1/chat/completions', free:'Small free monthly credits.', keyUrl:'https://huggingface.co/settings/tokens' },
-  nvidia:     { label:'NVIDIA NIM', host:'integrate.api.nvidia.com', defaultModel:'meta/llama-3.3-70b-instruct', needsKey:true, base:'https://integrate.api.nvidia.com/v1/chat/completions', free:'Free developer access (phone verify may apply).', keyUrl:'https://build.nvidia.com/' },
-  sambanova:  { label:'SambaNova', host:'api.sambanova.ai', defaultModel:'Meta-Llama-3.3-70B-Instruct', needsKey:true, base:'https://api.sambanova.ai/v1/chat/completions', free:'Free tier/credits — check current terms.', keyUrl:'https://cloud.sambanova.ai/' },
-  cloudflare: { label:'Cloudflare Workers AI', host:'api.cloudflare.com', defaultModel:'@cf/meta/llama-3.1-8b-instruct', needsKey:true, extraLabel:'Cloudflare Account ID', free:'10,000 neurons/day free.', keyUrl:'https://dash.cloudflare.com/' },
-  github:     { label:'GitHub Models', host:'models.github.ai', defaultModel:'openai/gpt-4o-mini', needsKey:true, base:'https://models.github.ai/inference/chat/completions', free:'Free with GitHub token, rate-limited; availability may change.', keyUrl:'https://github.com/settings/tokens' },
-  zai:        { label:'Z.AI GLM', host:'api.z.ai', defaultModel:'glm-4.5-flash', needsKey:true, base:'https://api.z.ai/api/paas/v4/chat/completions', free:'GLM Flash free models.', keyUrl:'https://z.ai/model-api' },
-  siliconflow:{ label:'SiliconFlow', host:'api.siliconflow.com', defaultModel:'Qwen/Qwen2.5-7B-Instruct', needsKey:true, base:'https://api.siliconflow.com/v1/chat/completions', free:'Some free models/credits.', keyUrl:'https://cloud.siliconflow.com/' },
-  modelscope: { label:'ModelScope', host:'api-inference.modelscope.cn', defaultModel:'Qwen/Qwen2.5-72B-Instruct', needsKey:true, base:'https://api-inference.modelscope.cn/v1/chat/completions', free:'Free daily quota.', keyUrl:'https://modelscope.cn/' },
-  claude:     { label:'Claude (paid API)', host:'api.anthropic.com', defaultModel:'claude-sonnet-4-5-20250929', needsKey:true, free:'No free API tier. Subscription is not API access.', keyUrl:'https://console.anthropic.com/settings/keys' },
-  custom:     { label:'Custom OpenAI-compatible', host:'custom', defaultModel:'', needsKey:true, extraLabel:'Base URL (https://…/v1)', free:'Any other free/paid OpenAI-compatible API.', keyUrl:'' },
+  /* Ranked best-first for Meo.N (quality, Bangla/Banglish, speed, free limits, reliability).
+     Claude is paid and Custom is unknown, so they stay unranked at the end. */
+  groq:       { rank:1, why:'Best all-rounder here: very fast, strong free tier, and Whisper voice.', label:'Groq', host:'api.groq.com', defaultModel:'llama-3.3-70b-versatile', needsKey:true, base:'https://api.groq.com/openai/v1/chat/completions', free:'Free tier, no card.', keyUrl:'https://console.groq.com/keys' },
+  gemini:     { rank:2, why:'Best answer quality and Bangla — if the key works in your region.', label:'Gemini', host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true, free:'Free tier in AI Studio (limits by model/region).', keyUrl:'https://aistudio.google.com/apikey' },
+  openrouter: { rank:3, why:'Many free models (DeepSeek, Kimi, GPT-OSS); queues and limits vary.', label:'OpenRouter Free', host:'openrouter.ai', defaultModel:'meta-llama/llama-3.3-70b-instruct:free', needsKey:true, base:'https://openrouter.ai/api/v1/chat/completions', free:'Use a model ending :free (DeepSeek, Kimi, GPT-OSS, Llama).', keyUrl:'https://openrouter.ai/keys' },
+  cerebras:   { rank:4, why:'Extremely fast 70B answers; free limits are smaller.', label:'Cerebras', host:'api.cerebras.ai', defaultModel:'llama-3.3-70b', needsKey:true, base:'https://api.cerebras.ai/v1/chat/completions', free:'Free tier, very fast.', keyUrl:'https://cloud.cerebras.ai/' },
+  github:     { rank:5, why:'Good model quality free with a GitHub token; rate-limited.', label:'GitHub Models', host:'models.github.ai', defaultModel:'openai/gpt-4o-mini', needsKey:true, base:'https://models.github.ai/inference/chat/completions', free:'Free with GitHub token, rate-limited; availability may change.', keyUrl:'https://github.com/settings/tokens' },
+  mistral:    { rank:6, why:'Solid small model on the free Experiment tier.', label:'Mistral', host:'api.mistral.ai', defaultModel:'mistral-small-latest', needsKey:true, base:'https://api.mistral.ai/v1/chat/completions', free:'Free Experiment tier.', keyUrl:'https://console.mistral.ai/api-keys' },
+  zai:        { rank:7, why:'Strong free GLM Flash model.', label:'Z.AI GLM', host:'api.z.ai', defaultModel:'glm-4.5-flash', needsKey:true, base:'https://api.z.ai/api/paas/v4/chat/completions', free:'GLM Flash free models.', keyUrl:'https://z.ai/model-api' },
+  nvidia:     { rank:8, why:'70B model free for developers; verification/credits apply.', label:'NVIDIA NIM', host:'integrate.api.nvidia.com', defaultModel:'meta/llama-3.3-70b-instruct', needsKey:true, base:'https://integrate.api.nvidia.com/v1/chat/completions', free:'Free developer access (phone verify may apply).', keyUrl:'https://build.nvidia.com/' },
+  sambanova:  { rank:9, why:'Fast 70B; free terms change often.', label:'SambaNova', host:'api.sambanova.ai', defaultModel:'Meta-Llama-3.3-70B-Instruct', needsKey:true, base:'https://api.sambanova.ai/v1/chat/completions', free:'Free tier/credits — check current terms.', keyUrl:'https://cloud.sambanova.ai/' },
+  modelscope: { rank:10, why:'Strong Qwen 72B; daily quota and latency vary.', label:'ModelScope', host:'api-inference.modelscope.cn', defaultModel:'Qwen/Qwen2.5-72B-Instruct', needsKey:true, base:'https://api-inference.modelscope.cn/v1/chat/completions', free:'Free daily quota.', keyUrl:'https://modelscope.cn/' },
+  cohere:     { rank:11, why:'Decent model, but only a limited trial key.', label:'Cohere', host:'api.cohere.com', defaultModel:'command-r-plus', needsKey:true, base:'https://api.cohere.com/compatibility/v1/chat/completions', free:'Trial key, limited calls.', keyUrl:'https://dashboard.cohere.com/api-keys' },
+  huggingface:{ rank:12, why:'Many models, but only small free monthly credits.', label:'Hugging Face', host:'router.huggingface.co', defaultModel:'meta-llama/Llama-3.3-70B-Instruct', needsKey:true, base:'https://router.huggingface.co/v1/chat/completions', free:'Small free monthly credits.', keyUrl:'https://huggingface.co/settings/tokens' },
+  cloudflare: { rank:13, why:'Reliable daily free allowance, but a small 8B model.', label:'Cloudflare Workers AI', host:'api.cloudflare.com', defaultModel:'@cf/meta/llama-3.1-8b-instruct', needsKey:true, extraLabel:'Cloudflare Account ID', free:'10,000 neurons/day free.', keyUrl:'https://dash.cloudflare.com/' },
+  siliconflow:{ rank:14, why:'Some free models, mostly small ones.', label:'SiliconFlow', host:'api.siliconflow.com', defaultModel:'Qwen/Qwen2.5-7B-Instruct', needsKey:true, base:'https://api.siliconflow.com/v1/chat/completions', free:'Some free models/credits.', keyUrl:'https://cloud.siliconflow.com/' },
+  llm7:       { rank:15, why:'Works without a key, but quota errors are common.', label:'LLM7 Free', host:'api.llm7.io', defaultModel:'default', needsKey:false, optionalKey:true, base:'https://api.llm7.io/v1/chat/completions', free:'Free, key optional for higher limits.', keyUrl:'https://token.llm7.io/' },
+  free:       { rank:16, why:'No key needed; weakest reliability — do not send secrets.', label:'Free (Pollinations)', host:'text.pollinations.ai', defaultModel:'openai', needsKey:false, free:'No key. Third-party endpoint — do not send secrets.' },
+  claude:     { why:'Paid API only — not in the free ranking.', label:'Claude (paid API)', host:'api.anthropic.com', defaultModel:'claude-sonnet-4-5-20250929', needsKey:true, free:'No free API tier. Subscription is not API access.', keyUrl:'https://console.anthropic.com/settings/keys' },
+  custom:     { why:'Your own endpoint — quality depends on what you connect.', label:'Custom OpenAI-compatible', host:'custom', defaultModel:'', needsKey:true, extraLabel:'Base URL (https://…/v1)', free:'Any other free/paid OpenAI-compatible API.', keyUrl:'' },
 };
 const SYSTEM = [
   'You are Meon, the agent inside Meo.N AI. The selected brain is the agent: plan and do the main work yourself.',
@@ -496,9 +498,9 @@ const store = {
   get(k,d){ try{ const v=localStorage.getItem('meon-web-'+k); return v===null?d:JSON.parse(v);}catch(e){return d;} },
   set(k,v){ try{ localStorage.setItem('meon-web-'+k,JSON.stringify(v)); }catch(e){} }
 };
-let brain = store.get('brain','free');
+let brain = store.get('brain','groq');
 let keys = store.get('keys',{}), models = store.get('models',{}), extras = store.get('extras',{});
-if(!L.PROVIDERS[brain]) brain='free';
+if(!L.PROVIDERS[brain]) brain='groq';
 let chats = store.get('chats',[]), currentId = store.get('currentId',null);
 let attachments = [], replyTo = null, voiceOn = store.get('voiceOn',true);
 let browse = { steps:[], idx:-1, timer:null, started:0 };
@@ -537,9 +539,9 @@ function renderMessages(){
   box.scrollTop=box.scrollHeight;
 }
 function renderBrain(){
-  if(!$('brainSelect').options.length) $('brainSelect').innerHTML=Object.keys(L.PROVIDERS).map(p=>'<option value="'+p+'">'+esc(L.PROVIDERS[p].label)+'</option>').join('');
+  if(!$('brainSelect').options.length) $('brainSelect').innerHTML=Object.keys(L.PROVIDERS).map(p=>{const P=L.PROVIDERS[p];return '<option value="'+p+'">'+esc((P.rank?P.rank+'. ':'')+P.label)+'</option>';}).join('');
   $('brainSelect').value=brain;
-  $('brainFoot').textContent='Brain: '+L.PROVIDERS[brain].label+(L.PROVIDERS[brain].needsKey?(keys[brain]?' · key saved':' · no key'):'');
+  $('brainFoot').textContent='Brain: '+(L.PROVIDERS[brain].rank?L.PROVIDERS[brain].rank+'. ':'')+L.PROVIDERS[brain].label+(L.PROVIDERS[brain].needsKey?(keys[brain]?' · key saved':' · no key'):'');
   $('voiceToggle').classList.toggle('off',!voiceOn);
 }
 function renderAll(){ renderChatList(); renderMessages(); renderBrain(); }
@@ -686,8 +688,8 @@ $('micBtn').onclick=toggleMic;
 /* ---------- Settings: keys (user pastes own, browser only) ---------- */
 function renderKeys(){
   $('keyRows').innerHTML=Object.keys(L.PROVIDERS).map(p=>{ const P=L.PROVIDERS[p];
-    return '<details class="key-row"'+(p===brain?' open':'')+'><summary><strong>'+esc(P.label)+'</strong> <span class="key-status">'+(P.needsKey?(keys[p]?'Key saved in this browser':'No key saved'):(keys[p]?'Optional key saved':'No key needed'))+'</span></summary>'+
-    '<p class="muted">'+esc(P.free||'')+(P.keyUrl?' <a href="'+esc(P.keyUrl)+'" target="_blank" rel="noopener">Get key ↗</a>':'')+'</p>'+
+    return '<details class="key-row"'+(p===brain?' open':'')+'><summary><strong>'+esc((P.rank?P.rank+'. ':'')+P.label)+'</strong> <span class="key-status">'+(P.needsKey?(keys[p]?'Key saved in this browser':'No key saved'):(keys[p]?'Optional key saved':'No key needed'))+'</span></summary>'+
+    '<p class="muted">'+esc(P.why?P.why+' ':'')+esc(P.free||'')+(P.keyUrl?' <a href="'+esc(P.keyUrl)+'" target="_blank" rel="noopener">Get key ↗</a>':'')+'</p>'+
     '<div class="row"><input type="password" id="key-'+p+'" placeholder="'+(P.needsKey?'Paste your ':'Optional ')+esc(P.label)+' API key" autocomplete="off">'+
     '<input type="text" id="model-'+p+'" placeholder="Model" value="'+esc(models[p]||P.defaultModel)+'"></div>'+
     (P.extraLabel?'<div class="row"><input type="text" id="extra-'+p+'" placeholder="'+esc(P.extraLabel)+'" value="'+esc(extras[p]||'')+'"></div>':'')+
