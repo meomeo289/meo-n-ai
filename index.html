@@ -337,7 +337,7 @@ const PROVIDERS = {
   /* Ranked best-first for Meo.N (quality, Bangla/Banglish, speed, free limits, reliability).
      Claude is paid and Custom is unknown, so they stay unranked at the end. */
   groq:       { rank:1, why:'Best all-rounder here: very fast, strong free tier, and Whisper voice.', label:'Groq', host:'api.groq.com', defaultModel:'llama-3.3-70b-versatile', needsKey:true, base:'https://api.groq.com/openai/v1/chat/completions', free:'Free tier, no card.', keyUrl:'https://console.groq.com/keys' },
-  gemini:     { rank:2, why:'Best answer quality and Bangla — if the key works in your region.', label:'Gemini', host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true, free:'Free tier in AI Studio (limits by model/region).', keyUrl:'https://aistudio.google.com/apikey' },
+  gemini:     { rank:2, why:'Best answer quality and Bangla — if the key works in your region. A fast Flash model is recommended for chat; your saved model is never switched silently.', label:'Gemini', host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true, free:'Free tier in AI Studio (limits by model/region).', keyUrl:'https://aistudio.google.com/apikey' },
   openrouter: { rank:3, why:'Many free models (DeepSeek, Kimi, GPT-OSS); queues and limits vary.', label:'OpenRouter Free', host:'openrouter.ai', defaultModel:'meta-llama/llama-3.3-70b-instruct:free', needsKey:true, base:'https://openrouter.ai/api/v1/chat/completions', free:'Use a model ending :free (DeepSeek, Kimi, GPT-OSS, Llama).', keyUrl:'https://openrouter.ai/keys' },
   cerebras:   { rank:4, why:'Extremely fast answers; free limits are smaller.', label:'Cerebras', host:'api.cerebras.ai', defaultModel:'gpt-oss-120b', needsKey:true, base:'https://api.cerebras.ai/v1/chat/completions', free:'Free tier, very fast.', keyUrl:'https://cloud.cerebras.ai/' },
   github:     { rank:5, why:'Good model quality free with a GitHub token; rate-limited.', label:'GitHub Models', host:'models.github.ai', defaultModel:'openai/gpt-4o-mini', needsKey:true, base:'https://models.github.ai/inference/chat/completions', free:'Free with GitHub token, rate-limited; availability may change.', keyUrl:'https://github.com/settings/tokens' },
@@ -466,12 +466,92 @@ const MAX_TOKENS = { groq:8192, gemini:8192, openrouter:4096, cerebras:8192,
   github:4096, mistral:8192, zai:4096, nvidia:4096, sambanova:4096,
   modelscope:4096, cohere:8192, huggingface:4096, cloudflare:2048,
   siliconflow:4096, llm7:2048, free:2048, claude:8192, custom:4096 };
-function maxTokensFor(provider, opts){
+function tokenCapFor(provider, opts){
   let cap = MAX_TOKENS[provider] || 4096;
   const learned = opts && Number(opts.learnedCap);
   if(learned>0) cap = Math.min(cap, Math.floor(learned));
+  return cap;
+}
+function lastUserText(messages){
+  const m=(messages||[]).filter(x=>x && x.role==='user');
+  return m.length ? String(m[m.length-1].content||'') : '';
+}
+/* Complex = code/file/detail work: more output room + a little thinking.
+   Normal chat ("hi", "kmn acho") must NOT pay for either. */
+function isComplexTask(messages, opts){
+  if(opts && (opts.task==='file' || opts.task==='browse')) return true;
+  const t=lastUserText(messages).toLowerCase();
+  return /\b(code|program|function|debug|explain|details?|essay|report|assignment|presentation|step by step|bistarito|file|zip|pdf|html|css|javascript|python|java|calculator|algorithm|prove|derive|solve)\b/.test(t)
+      || /বিস্তারিত|ব্যাখ্যা|কোড|ফাইল/.test(t) || t.length>900;
+}
+/* Adaptive request size, highest allowed cap unchanged: asking every "hi"
+   for 8192 output tokens reserves free-tier OTPM (Groq 429s) and lets
+   thinking models ramble. File tasks still ask for the full cap; if a reply
+   is ever truncated by the smaller request, callBrain retries once at the
+   full highest cap with the same brain. */
+function desiredMaxTokens(provider, messages, opts){
+  const cap=tokenCapFor(provider,opts);
+  if(opts && opts.task==='file') return cap;
+  if(opts && opts.task==='test') return Math.min(cap,256);
+  if(opts && opts.task==='browse') return Math.min(cap,2048);
+  const t=lastUserText(messages);
+  if(/\b(file|zip|pdf|code)\b|\.(txt|md|html|css|js|c|cpp|py|java|json|csv|xml|svg|zip|pdf)\b/i.test(t)) return cap;
+  if(isComplexTask(messages,opts)) return Math.min(cap,4096);
+  if(t.length<=90) return Math.min(cap,640);
+  if(t.length<=220) return Math.min(cap,1280);
+  if(t.length<=600) return Math.min(cap,2048);
+  return Math.min(cap,3072);
+}
+function maxTokensFor(provider, opts, messages){
+  const cap=tokenCapFor(provider,opts);
   const want = opts && Number(opts.maxTokens);
-  return want && want>0 ? Math.min(cap, Math.floor(want)) : cap;
+  return want && want>0 ? Math.min(cap, Math.floor(want))
+                        : desiredMaxTokens(provider, messages, opts);
+}
+/* History trim: last 12 turns, ~14k chars total, old turns truncated.
+   Sending the whole chat + full memory + every skill on every "hi" was a
+   real latency/token cost for every provider. The last user turn (the
+   actual request, incl. attachments) is kept whole up to 16k chars. */
+function trimMessages(messages){
+  let out=normalizeMessages(messages).slice(-12);
+  out=out.map((m,i)=> i===out.length-1 ? m
+    : {role:m.role, content:m.content.length>3000 ? m.content.slice(0,3000)+'\u2026' : m.content});
+  const total=()=>out.reduce((a,m)=>a+m.content.length,0);
+  while(out.length>2 && total()>14000) out.shift();
+  while(out.length && out[0].role==='assistant') out.shift();
+  return out;
+}
+/* Gemini the proper way: Flash models think by DEFAULT (2.5 dynamic,
+   3.x medium) — that hidden thinking was the main "marattok slow" cause,
+   since no thinkingConfig was sent at all. Normal chat: minimal/off.
+   Code/file/detail: a small budget. 2.5 Pro cannot disable (min 128).
+   Unknown/older models get no config; a model that rejects it is retried
+   once with the config stripped (same brain). */
+function geminiThinkingConfig(model, messages, opts){
+  if(opts && opts.noThinkingConfig) return null;
+  const m=normalizeGeminiModel(model).toLowerCase();
+  const complex=isComplexTask(messages,opts);
+  if(/^gemini-3/.test(m)) return { thinkingLevel: complex ? 'low' : 'minimal' };
+  if(/^gemini-2\.5/.test(m)){
+    if(/pro/.test(m)) return { thinkingBudget: complex ? 1024 : 128 };
+    return { thinkingBudget: complex ? 512 : 0 };
+  }
+  return null;
+}
+/* Reasoning models on OpenAI-style providers get low effort for chat. */
+function reasoningEffort(provider, model, messages, opts){
+  if(opts && opts.noReasoning) return null;
+  if(!/gpt-oss|qwen3|deepseek-r1|deepseek-reasoner|\bo[134]\b|glm-4\.5|glm-5/i.test(String(model||''))) return null;
+  return isComplexTask(messages,opts) ? 'medium' : 'low';
+}
+/* Streaming where the provider's API supports it, so the first words show
+   in ~a second instead of after the whole reply. Free/Pollinations,
+   Cloudflare, ModelScope, LLM7, Hugging Face, Custom stay non-streaming
+   (shape/CORS too uncertain) — they still get thinking/token/trim fixes. */
+const STREAM_PROVIDERS = new Set(['gemini','groq','openrouter','cerebras',
+  'github','mistral','zai','nvidia','sambanova','cohere','siliconflow','claude']);
+function wantsStream(provider, opts){
+  return !!(opts && opts.stream && !opts.noStream && STREAM_PROVIDERS.has(provider));
 }
 function isTokenLimitError(status, data){
   if(status!==429 && status!==413) return false;
@@ -519,37 +599,107 @@ function quotaMessage(provider, status, data, banglish){
 function buildRequest(provider, key, model, messages, extra, opts){
   let m = (model && String(model).trim()) || PROVIDERS[provider].defaultModel;
   const sys = [{role:'system',content:SYSTEM}];
+  const msgs = trimMessages(messages);
+  const stream = wantsStream(provider, opts);
   if(provider==='gemini'){
     m = normalizeGeminiModel(m) || PROVIDERS.gemini.defaultModel;
-    return { url:'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',
+    const thinking = geminiThinkingConfig(m, messages, opts);
+    const generationConfig = {temperature:0.3,
+      maxOutputTokens:maxTokensFor('gemini',opts,messages)};
+    if(thinking) generationConfig.thinkingConfig = thinking;
+    return { url:'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+
+        (stream ? ':streamGenerateContent?alt=sse' : ':generateContent'),
       init:{ method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':key},
         body:JSON.stringify({ systemInstruction:{parts:[{text:SYSTEM}]},
-          contents:geminiContents(messages),
-          generationConfig:{temperature:0.3,maxOutputTokens:maxTokensFor('gemini',opts)} }) }, model:m };
+          contents:geminiContents(msgs), generationConfig }) }, model:m, stream };
   }
   if(provider==='claude'){
+    const body={ model:m, max_tokens:maxTokensFor('claude',opts,messages), system:SYSTEM,
+      messages:msgs };
+    if(stream) body.stream=true;
     return { url:'https://api.anthropic.com/v1/messages',
       init:{ method:'POST', headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-        body:JSON.stringify({ model:m, max_tokens:maxTokensFor('claude',opts), system:SYSTEM,
-          messages:normalizeMessages(messages) }) }, model:m };
+        body:JSON.stringify(body) }, model:m, stream };
   }
   if(provider==='free'){
     /* Pollinations GET /{prompt} now returns 404 and long file prompts blow
        URL limits; POST / with messages is the working shape (verified live). */
     return { url:'https://text.pollinations.ai/',
       init:{ method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({ model:m, temperature:0.3, max_tokens:maxTokensFor('free',opts),
-          messages:sys.concat(normalizeMessages(messages)) }) }, model:m };
+        body:JSON.stringify({ model:m, temperature:0.3, max_tokens:maxTokensFor('free',opts,messages),
+          messages:sys.concat(msgs) }) }, model:m, stream:false };
   }
   const base = providerBase(provider, extra);
   const headers={'Content-Type':'application/json'};
   if(key) headers['Authorization']='Bearer '+key;
   if(provider==='openrouter'){ headers['HTTP-Referer']='https://meomeo289.github.io/meo-n-ai/';
     headers['X-Title']='Meo.N AI'; }
+  const body={ model:m, temperature:0.3, max_tokens:maxTokensFor(provider,opts,messages),
+    messages:sys.concat(msgs) };
+  if(stream) body.stream=true;
+  const effort=reasoningEffort(provider,m,messages,opts);
+  if(effort) body.reasoning_effort=effort;
   return { url:base,
-    init:{ method:'POST', headers,
-      body:JSON.stringify({ model:m, temperature:0.3, max_tokens:maxTokensFor(provider,opts),
-        messages:sys.concat(normalizeMessages(messages)) }) }, model:m };
+    init:{ method:'POST', headers, body:JSON.stringify(body) }, model:m, stream };
+}
+
+/* SSE streaming: accumulate visible text only (thinking/reasoning deltas
+   are skipped), report each chunk via opts.onToken, keep proof metadata. */
+function streamDelta(provider, obj){
+  const out={text:'',id:'',model:'',finishReason:'',blockReason:''};
+  if(!obj || typeof obj!=='object') return out;
+  if(provider==='gemini'){
+    const c=obj.candidates && obj.candidates[0];
+    out.text=c && c.content && c.content.parts
+      ? c.content.parts.filter(x=>x && !x.thought).map(x=>x.text||'').join('') : '';
+    out.finishReason=(c && c.finishReason)||'';
+    out.blockReason=(obj.promptFeedback && obj.promptFeedback.blockReason)||'';
+    out.model=obj.modelVersion||''; out.id=obj.responseId||'';
+  } else if(provider==='claude'){
+    if(obj.type==='message_start' && obj.message){
+      out.id=obj.message.id||''; out.model=obj.message.model||''; }
+    if(obj.type==='content_block_delta' && obj.delta && obj.delta.type==='text_delta')
+      out.text=obj.delta.text||'';
+    if(obj.type==='message_delta' && obj.delta) out.finishReason=obj.delta.stop_reason||'';
+  } else {
+    const c=obj.choices && obj.choices[0];
+    out.text=c && c.delta ? contentText(c.delta.content) : '';
+    out.finishReason=(c && (c.finish_reason||c.finishReason))||'';
+    out.model=obj.model||''; out.id=obj.id||'';
+  }
+  return out;
+}
+async function readStreamResponse(provider, res, req, opts){
+  const reader=res.body.getReader(), decoder=new TextDecoder();
+  let buf='', text='', id='', model=req.model, finishReason='', blockReason='', errorData=null;
+  const handle=line=>{
+    line=line.trim();
+    if(!line.startsWith('data:')) return;
+    const payload=line.slice(5).trim();
+    if(!payload || payload==='[DONE]') return;
+    let obj; try{ obj=JSON.parse(payload); }catch(e){ return; }
+    if(obj && obj.error){ errorData=obj; return; }
+    const d=streamDelta(provider,obj);
+    if(d.text){ text+=d.text;
+      if(opts && typeof opts.onToken==='function'){
+        try{ opts.onToken(text); }catch(e){} } }
+    if(d.id) id=d.id;
+    if(d.model) model=d.model;
+    if(d.finishReason) finishReason=d.finishReason;
+    if(d.blockReason) blockReason=d.blockReason;
+  };
+  for(;;){
+    const {done,value}=await reader.read();
+    if(done) break;
+    buf+=decoder.decode(value,{stream:true});
+    let i;
+    while((i=buf.indexOf('\n'))>=0){ handle(buf.slice(0,i)); buf=buf.slice(i+1); }
+  }
+  buf+=decoder.decode();
+  if(buf.trim()) buf.split('\n').forEach(handle);
+  const p=PROVIDERS[provider];
+  const proof='Proof: '+provider+' · '+(p.host==='custom'?'custom endpoint':p.host)+' · '+model+(id?' · id '+id:'')+' · HTTP '+res.status;
+  return { text:text.trim(), model, id, proof, finishReason, blockReason, errorData };
 }
 
 function parseResponse(provider, status, data, requestedModel){
@@ -599,6 +749,33 @@ function providerError(provider, status, data){
   if(typeof data==='string') msg = data.slice(0,200);
   return p.label+' failed (HTTP '+status+(code&&msg!==code?' '+code:'')+')'+(msg?': '+msg:'')+'. I did not use another brain.';
 }
+/* Transient overload (live: Gemini 503 UNAVAILABLE "high demand"): retry
+   the SAME selected brain after 2s, then 5s (max 2 retries), with a visible
+   busy status. Quota/token 429s are NOT overload — they keep their own
+   learned-cap/quota handling. Gemini still 503 after retries tries another
+   Gemini Flash model on the same Google host; proof names who answered.
+   Never another brain/provider. */
+function isOverloadError(status, data){
+  if(status===502 || status===503 || status===504) return true;
+  if(status!==429) return false;
+  const msg=providerError('groq',status,data).toLowerCase();
+  if(parseTokenLimit(status,data)>0) return false;
+  if(/tokens per minute|otpm|tpm|quota|per day|daily/.test(msg)) return false;
+  return /overload|high demand|temporarily|try again later|service unavailable|capacity|busy/.test(msg);
+}
+function busyMessage(provider, status, data, banglish){
+  const label=PROVIDERS[provider].label;
+  const exact=providerError(provider,status,data);
+  return banglish
+    ? label+' ekhn busy \u2014 onek demand, tai reply dite parche na. Kichukhn pore abar try koro, ba onno AI select koro. Exact error: '+exact
+    : label+' is busy right now \u2014 high demand, so it cannot reply. Try again in a little while, or select another AI. Exact error: '+exact;
+}
+function busyStatus(provider, banglish){
+  const label=PROVIDERS[provider].label;
+  return banglish
+    ? label+' busy ache bro, abar try kortesi\u2026'
+    : label+' is busy, trying again\u2026';
+}
 function isModelError(status, data){
   if(status===404 || status===410) return true;
   const msg = providerError('groq', status, data).toLowerCase();
@@ -616,18 +793,96 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     return { ok:false, error:'Nothing to send to '+PROVIDERS[provider].label+' yet. I did not use another brain.', proof:'' };
   key = cleanKey(key);
   const req = buildRequest(provider, key, model, messages, extra, _opts);
+  /* Shared finish: empty/blocked reasons, and if the adaptive smaller
+     request truncated the reply, retry ONCE at the full highest cap with
+     the same brain (user rule: highest limit, token-sesh announced). */
+  const finish = async parsed => {
+    const truncated = ['MAX_TOKENS','max_tokens','length'].includes(parsed.finishReason);
+    if(truncated && !(_opts && _opts.raised) &&
+       maxTokensFor(provider,_opts,messages) < tokenCapFor(provider,_opts)){
+      const retry = await callBrain(provider, key, req.model, messages, fetchFn, extra, _retried,
+        Object.assign({}, _opts, { maxTokens:tokenCapFor(provider,_opts), raised:true,
+          noThinkingConfig: parsed.text ? (_opts&&_opts.noThinkingConfig) : true }));
+      if(retry.ok) return retry;
+      if(parsed.text) return { ok:true, text:parsed.text, proof:parsed.proof, modelUsed:req.model };
+    }
+    if(!parsed.text){
+      let why = PROVIDERS[provider].label+' returned an empty answer.';
+      if(parsed.blockReason)
+        why = PROVIDERS[provider].label+' blocked this prompt ('+parsed.blockReason+'), so there is no answer. Try rewording it.';
+      else if(parsed.finishReason==='SAFETY' || parsed.finishReason==='PROHIBITED_CONTENT' || parsed.finishReason==='BLOCKLIST')
+        why = PROVIDERS[provider].label+' stopped for safety ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
+      else if(truncated)
+        why = PROVIDERS[provider].label+' hit its output limit before writing an answer (thinking used the budget). Ask again, shorter.';
+      else if(parsed.finishReason==='content_filter' || parsed.finishReason==='refusal')
+        why = PROVIDERS[provider].label+' refused this prompt ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
+      else if(parsed.finishReason)
+        why = PROVIDERS[provider].label+' returned no answer (finishReason: '+parsed.finishReason+').';
+      return { ok:false, error:why+' I did not use another brain.', proof:parsed.proof };
+    }
+    return { ok:true, text:parsed.text, proof:parsed.proof, modelUsed:req.model };
+  };
   let res;
   try { res = await fetchFn(req.url, req.init); }
   catch(e){ return { ok:false, error:PROVIDERS[provider].label+' could not be reached from this browser ('+(e.message||e)+'). This can mean no connection, or '+PROVIDERS[provider].label+' blocks direct browser calls (CORS) \u2014 the key may still be fine. I did not use another brain.', proof:'' }; }
+  if(res.ok && req.stream && res.body && typeof res.body.getReader==='function'){
+    const parsed = await readStreamResponse(provider, res, req, _opts);
+    if(parsed.errorData)
+      return { ok:false, error:quotaMessage(provider, res.status, parsed.errorData, _opts && _opts.banglish), proof:parsed.proof };
+    return finish(parsed);
+  }
   const raw = await res.text();
   let data; try { data = JSON.parse(raw); } catch(e){ data = raw; }
   if(!res.ok){
+    /* A model that rejects thinking/reasoning/stream config: retry ONCE with
+       the same brain and those options stripped, never another brain. */
+    if((res.status===400 || res.status===422) && !(_opts && _opts.configStripped) &&
+       /thinking|reasoning|stream/i.test(providerError(provider,res.status,data))){
+      return callBrain(provider, key, req.model, messages, fetchFn, extra, _retried,
+        Object.assign({}, _opts, { noThinkingConfig:true, noReasoning:true,
+          noStream:true, configStripped:true }));
+    }
+    if(isOverloadError(res.status, data)){
+      const busyN=(_opts && _opts.busyRetries)||0;
+      const sleepFn=(_opts && typeof _opts.sleep==='function')
+        ? _opts.sleep : (ms=>new Promise(r=>setTimeout(r,ms)));
+      const statusFn=_opts && typeof _opts.onStatus==='function' ? _opts.onStatus : null;
+      if(busyN<2){
+        if(statusFn){ try{ statusFn(busyStatus(provider,_opts&&_opts.banglish)); }catch(e){} }
+        await sleepFn([2000,5000][busyN]);
+        return callBrain(provider, key, req.model, messages, fetchFn, extra, _retried,
+          Object.assign({}, _opts, { busyRetries:busyN+1 }));
+      }
+      if(provider==='gemini' && key && !(_opts && _opts.altModelTried)){
+        try{
+          const mr=await fetchFn('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+            { method:'GET', headers:{ 'x-goog-api-key':key } });
+          const mdata=JSON.parse(await mr.text());
+          const ids=((mdata && mdata.models)||[])
+            .filter(x=>x && Array.isArray(x.supportedGenerationMethods) &&
+                         x.supportedGenerationMethods.includes('generateContent'))
+            .map(x=>normalizeGeminiModel(x.name)).filter(Boolean)
+            .filter(id=>id!==req.model && /flash/.test(id) &&
+              !/image|tts|audio|live|video|preview|exp/.test(id));
+          ids.sort((a,b)=>(/lite/.test(a)-/lite/.test(b)) || b.localeCompare(a));
+          if(mr.ok && ids.length){
+            if(statusFn){ try{ statusFn(busyStatus(provider,_opts&&_opts.banglish)); }catch(e){} }
+            const alt=await callBrain(provider, key, ids[0], messages, fetchFn, extra, true,
+              Object.assign({}, _opts, { busyRetries:0, altModelTried:true }));
+            if(alt.ok){ alt.modelUsed=ids[0]; alt.temporaryModel=true; }
+            return alt;
+          }
+        }catch(e){ /* fall through to the busy message below */ }
+      }
+      return { ok:false, error:busyMessage(provider,res.status,data,_opts&&_opts.banglish),
+        proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
+    }
     /* 429/413 token limit: retry ONCE with the SAME selected brain asking for
        far fewer output tokens before showing the exact error. */
     if(isTokenLimitError(res.status, data) && !(_opts && _opts.lowered) &&
        quotaKind(res.status, data)!=='daily'){
       const stated = parseTokenLimit(res.status, data);
-      const current = maxTokensFor(provider,_opts);
+      const current = maxTokensFor(provider,_opts,messages);
       const lower = stated>0 && stated<current ? stated
         : Math.max(256, Math.floor(current/2));
       if(stated>0 && _opts && typeof _opts.onLearnCap==='function'){
@@ -652,7 +907,8 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
             !/embed|image|tts|audio|live|video|veo|imagen|aqa|robotics|computer-use/i.test(id));
         const score = id => {
           const s=id.toLowerCase(); let n=50;
-          if(s==='gemini-2.5-flash') n=0;
+          if(/^gemini-3/.test(s) && /flash/.test(s) && !/lite|preview|exp/.test(s)) n=0;
+          else if(s==='gemini-2.5-flash') n=5;
           else if(/flash/.test(s) && !/lite|preview|exp/.test(s)) n=10;
           else if(/flash-lite/.test(s) && !/preview|exp/.test(s)) n=20;
           else if(/pro/.test(s) && !/preview|exp/.test(s)) n=30;
@@ -702,22 +958,7 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
     }
     return { ok:false, error:quotaMessage(provider, res.status, data, _opts && _opts.banglish), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
   }
-  const parsed = parseResponse(provider, res.status, data, req.model);
-  if(!parsed.text){
-    let why = PROVIDERS[provider].label+' returned an empty answer.';
-    if(parsed.blockReason)
-      why = PROVIDERS[provider].label+' blocked this prompt ('+parsed.blockReason+'), so there is no answer. Try rewording it.';
-    else if(parsed.finishReason==='SAFETY' || parsed.finishReason==='PROHIBITED_CONTENT' || parsed.finishReason==='BLOCKLIST')
-      why = PROVIDERS[provider].label+' stopped for safety ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
-    else if(parsed.finishReason==='MAX_TOKENS' || parsed.finishReason==='max_tokens' || parsed.finishReason==='length')
-      why = PROVIDERS[provider].label+' hit its output limit before writing an answer (thinking used the budget). Ask again, shorter.';
-    else if(parsed.finishReason==='content_filter' || parsed.finishReason==='refusal')
-      why = PROVIDERS[provider].label+' refused this prompt ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
-    else if(parsed.finishReason)
-      why = PROVIDERS[provider].label+' returned no answer (finishReason: '+parsed.finishReason+').';
-    return { ok:false, error:why+' I did not use another brain.', proof:parsed.proof };
-  }
-  return { ok:true, text:parsed.text, proof:parsed.proof, modelUsed:req.model };
+  return finish(parseResponse(provider, res.status, data, req.model));
 }
 
 function validateBrowsePlan(raw){
@@ -1118,6 +1359,7 @@ function buildFileRecord(filename, ext, brainText){
 async function makeFileWithBrain(provider, key, model, task, filename, ext, skills, memory, fetchFn, extra, priorMessages, opts){
   const prior = normalizeMessages(priorMessages||[]);
   const prompt = fileTaskPrompt(task, filename, ext, skills, memory);
+  opts = Object.assign({}, opts, {task:'file'});
   let r = await callBrain(provider, key, model,
     prior.concat([{role:'user',content:prompt}]), fetchFn, extra, false, opts);
   if(!r.ok) return { ok:false, error:r.error, proof:r.proof||'', attempts:1 };
@@ -1139,10 +1381,10 @@ async function makeFileWithBrain(provider, key, model, task, filename, ext, skil
       proof:(r2 && r2.proof) || r.proof || '' };
   }
   const record = buildFileRecord(filename, ext, r.text);
-  return { ok:true, record, proof:r.proof||'', modelUsed:r.modelUsed, attempts };
+  return { ok:true, record, proof:r.proof||'', modelUsed:r.modelUsed, temporaryModel:!!r.temporaryModel, attempts };
 }
 
-const api = { PROVIDERS, SYSTEM, MAX_TOKENS, maxTokensFor, isTokenLimitError, parseTokenLimit, quotaKind, quotaMessage, isModelError, normalizeMessages, contentText, providerBase, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBanglish, detectCapability, capabilityAnswer, isBrowseTask, validateFileContent, makeFileWithBrain,
+const api = { PROVIDERS, SYSTEM, MAX_TOKENS, maxTokensFor, tokenCapFor, desiredMaxTokens, isComplexTask, trimMessages, geminiThinkingConfig, reasoningEffort, STREAM_PROVIDERS, wantsStream, streamDelta, isTokenLimitError, parseTokenLimit, quotaKind, quotaMessage, isOverloadError, busyMessage, busyStatus, isModelError, normalizeMessages, contentText, providerBase, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBanglish, detectCapability, capabilityAnswer, isBrowseTask, validateFileContent, makeFileWithBrain,
   FILE_TYPES, FILE_STORE_CAP, FILE_STORE_MAX, MAKE_FILES_SKILL, sanitizeFilename, detectFileTask,
   unsupportedFileMessage, fileTaskPrompt, extractFileContent, parseMultiFile, crc32, makeZipBytes,
   textToPdfBytes, bytesToBase64, base64ToBytes, formatBytes, filePayload, buildFileRecord };
@@ -1218,11 +1460,19 @@ function renderBrain(){
 function renderAll(){ renderChatList(); renderMessages(); renderBrain(); renderFiles(); }
 
 function contextMessages(){
-  const c=currentChat(); const msgs=c?c.messages.slice(-16).map(m=>({role:m.role,content:m.content})):[];
+  /* Speed: last 12 turns only; memory/skills capped in total (they were
+     appended in full to every single request, even "hi"). */
+  const c=currentChat(); const msgs=c?c.messages.slice(-12).map(m=>({role:m.role,content:m.content})):[];
   const mem=store.get('memory',''), skills=store.get('skills',[]);
   let extra='';
-  if(mem) extra+='\nMemory: '+mem;
-  if(skills.length) extra+='\nSkills:\n'+skills.map(s=>'['+s.name+'] '+s.text.slice(0,3000)).join('\n');
+  if(mem) extra+='\nMemory: '+String(mem).slice(0,1000);
+  if(skills.length){
+    let budget=3000; const parts=[];
+    for(const s of skills){ if(budget<=0) break;
+      const t=String(s.text||'').slice(0,budget); budget-=t.length;
+      parts.push('['+s.name+'] '+t); }
+    extra+='\nSkills:\n'+parts.join('\n');
+  }
   if(extra && msgs.length){
     /* Attach to the last USER turn, not the trailing "Thinking…" placeholder
        (which send() slices off — memory/skills were being lost). */
@@ -1270,15 +1520,18 @@ function renderFiles(){
    per provider+model so future requests ask for the highest amount that
    actually works — and quota-finished messages name that AI clearly. */
 let tokenCaps = store.get('tokenCaps',{}); if(!tokenCaps||typeof tokenCaps!=='object') tokenCaps={};
-function brainOpts(provider, model, banglish){
+function brainOpts(provider, model, banglish, task){
   const key=provider+':'+(model||L.PROVIDERS[provider].defaultModel);
-  return { banglish:!!banglish, learnedCap:Number(tokenCaps[key])||0,
+  return { banglish:!!banglish, task:task||'chat', learnedCap:Number(tokenCaps[key])||0,
     onLearnCap:(prov,mdl,cap)=>{ tokenCaps[prov+':'+mdl]=cap; store.set('tokenCaps',tokenCaps); } };
 }
-async function askBrain(messages, banglish){
-  const r=await L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'', false, brainOpts(brain,models[brain],banglish));
+async function askBrain(messages, banglish, onToken, task, onStatus){
+  const opts=brainOpts(brain,models[brain],banglish,task);
+  if(onToken){ opts.stream=true; opts.onToken=onToken; }
+  if(onStatus) opts.onStatus=onStatus;
+  const r=await L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'', false, opts);
   /* Model discovery (404) may have switched to a model this key can use. */
-  if(r.ok && r.modelUsed && r.modelUsed!==models[brain]){ models[brain]=r.modelUsed; persistKeys(); }
+  if(r.ok && r.modelUsed && !r.temporaryModel && r.modelUsed!==models[brain]){ models[brain]=r.modelUsed; persistKeys(); }
   return r;
 }
 
@@ -1306,10 +1559,14 @@ async function send(spoken){
     const prior=contextMessages().slice(0,-2);
     /* Any selected brain makes files through this same path (intent, prompt,
        parsing, same-brain format retry) — never Groq-only, never fallback. */
+    const fileOpts=brainOpts(brain,models[brain],ft.banglish);
+    fileOpts.onStatus=status=>{
+      c.messages[c.messages.length-1]={role:'assistant',content:status};
+      renderMessages(); };
     result=await L.makeFileWithBrain(brain, keys[brain]||'', models[brain]||'',
       text, ft.filename, ft.ext, store.get('skills',[]), store.get('memory',''),
-      (u,i)=>fetch(u,i), extras[brain]||'', prior, brainOpts(brain,models[brain],ft.banglish));
-    if(result.ok && result.modelUsed && result.modelUsed!==models[brain]){
+      (u,i)=>fetch(u,i), extras[brain]||'', prior, fileOpts);
+    if(result.ok && result.modelUsed && !result.temporaryModel && result.modelUsed!==models[brain]){
       models[brain]=result.modelUsed; persistKeys(); }
     if(!result.ok){
       /* Selected brain failed: show the exact error, never save it as a file. */
@@ -1346,7 +1603,17 @@ async function send(spoken){
        text again created duplicate consecutive user turns, which Gemini
        rejects (HTTP 400 alternate user/model) while the single-message
        connection test passed — "connects but does not work". */
-    result = await askBrain(contextMessages().slice(0,-1), L.isBanglish(text));
+    /* Stream the reply into the placeholder as it arrives (providers that
+       support it), instead of a blank "Thinking…" until the full answer. */
+    let lastPaint=0;
+    result = await askBrain(contextMessages().slice(0,-1), L.isBanglish(text), partial=>{
+      c.messages[c.messages.length-1]={role:'assistant',content:partial};
+      const now=Date.now();
+      if(now-lastPaint>80){ lastPaint=now; renderMessages(); }
+    }, 'chat', status=>{
+      c.messages[c.messages.length-1]={role:'assistant',content:status};
+      renderMessages();
+    });
     c.messages[c.messages.length-1]={role:'assistant',content:result.ok?result.text:result.error,proof:result.proof||''};
     if(spoken && voiceOn && result.ok) speak(result.text);
   }
@@ -1355,7 +1622,7 @@ async function send(spoken){
 
 /* ---------- Browse tasks: plan -> approve -> open steps -> checklist ---------- */
 async function makeBrowsePlan(task, fromChat){
-  const r=await askBrain([{role:'user',content:L.browsePlanPrompt(task)}], L.isBanglish(task));
+  const r=await askBrain([{role:'user',content:L.browsePlanPrompt(task)}], L.isBanglish(task), null, 'browse');
   if(!r.ok) return { message:r.error, proof:r.proof };
   const plan=L.validateBrowsePlan(r.text);
   if(!plan.ok) return { message:plan.error+' The selected brain answered, but not with a usable plan.', proof:r.proof };
@@ -1511,7 +1778,7 @@ async function testKey(p){
      real chat — so "Connected" means chat will work, not just one message. */
   const r=await L.callBrain(p,keys[p]||'',models[p]||'',
     [{role:'user',content:'Hi'},{role:'assistant',content:'Hello!'},
-     {role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'',false,brainOpts(p,models[p],false));
+     {role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'',false,brainOpts(p,models[p],false,'test'));
   if(r.ok && r.modelUsed && r.modelUsed!==models[p]){ models[p]=r.modelUsed; persistKeys(); }
   keyMsg[p]=r.ok?('Saved \u2713 Connected. '+r.proof):('Saved \u2713 but connection failed: '+r.error);
   renderKeys(p); renderBrain();
