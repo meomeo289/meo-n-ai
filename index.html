@@ -192,6 +192,10 @@ input[type=range]{accent-color:var(--clay)}
   .setting-row label{min-width:130px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.key-row summary{cursor:pointer;list-style:none}
+.key-row summary::-webkit-details-marker{display:none}
+.key-row summary::after{content:'▾';float:right;color:var(--muted)}
+.key-row[open] summary::after{content:'▴'}
 
 </style>
 </head>
@@ -246,13 +250,7 @@ input[type=range]{accent-color:var(--clay)}
             <button id="micBtn" class="round-btn" title="Speak" aria-label="Speak"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
             <span class="composer-spacer"></span>
             <label class="brain-wrap"><span class="sr-only">Brain</span>
-              <select id="brainSelect" aria-label="Select brain">
-                <option value="gemini">Gemini</option>
-                <option value="groq">Groq</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="claude">Claude</option>
-                <option value="free" selected>Free</option>
-              </select>
+              <select id="brainSelect" aria-label="Select brain"></select>
             </label>
             <button id="sendBtn" class="send-btn" aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
           </div>
@@ -297,7 +295,7 @@ input[type=range]{accent-color:var(--clay)}
     <section id="view-settings" class="view page">
       <h2>Settings</h2>
       <h3>Brain &amp; keys</h3>
-      <p class="muted">Paste your own key. Keys stay in this browser only — never put a key in chat, and never share a key you pasted anywhere else. A Gemini or Claude subscription does not include API access.</p>
+      <p class="muted">All free-API brains are here. Paste your own key for the one you select — keys stay in this browser only, never put a key in chat. Only the selected brain works; if its key is missing or fails, Meon stops and shows the exact error instead of silently using another brain. Free limits and models change, so every model name is editable. A Gemini or Claude subscription does not include API access.</p>
       <div id="keyRows"></div>
       <h3>Voice</h3>
       <div class="setting-row"><label>Voice</label><select id="voiceSelect"></select><button id="voiceTest" class="ghost-btn">Test voice</button></div>
@@ -315,11 +313,24 @@ input[type=range]{accent-color:var(--clay)}
 'use strict';
 /* Meo.N web — pure logic, shared by browser + node tests. No keys in this file. */
 const PROVIDERS = {
-  gemini:     { label:'Gemini',     host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true },
-  groq:       { label:'Groq',       host:'api.groq.com',                      defaultModel:'llama-3.3-70b-versatile', needsKey:true },
-  openrouter: { label:'OpenRouter', host:'openrouter.ai',                     defaultModel:'meta-llama/llama-3.3-70b-instruct:free', needsKey:true },
-  claude:     { label:'Claude',     host:'api.anthropic.com',                 defaultModel:'claude-sonnet-4-5-20250929', needsKey:true },
-  free:       { label:'Free',       host:'text.pollinations.ai',              defaultModel:'openai', needsKey:false },
+  free:       { label:'Free (Pollinations)', host:'text.pollinations.ai', defaultModel:'openai', needsKey:false, free:'No key. Third-party endpoint — do not send secrets.' },
+  llm7:       { label:'LLM7 Free', host:'api.llm7.io', defaultModel:'default', needsKey:false, optionalKey:true, base:'https://api.llm7.io/v1/chat/completions', free:'Free, key optional for higher limits.', keyUrl:'https://token.llm7.io/' },
+  gemini:     { label:'Gemini', host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true, free:'Free tier in AI Studio (limits by model/region).', keyUrl:'https://aistudio.google.com/apikey' },
+  groq:       { label:'Groq', host:'api.groq.com', defaultModel:'llama-3.3-70b-versatile', needsKey:true, base:'https://api.groq.com/openai/v1/chat/completions', free:'Free tier, no card.', keyUrl:'https://console.groq.com/keys' },
+  openrouter: { label:'OpenRouter Free', host:'openrouter.ai', defaultModel:'meta-llama/llama-3.3-70b-instruct:free', needsKey:true, base:'https://openrouter.ai/api/v1/chat/completions', free:'Use a model ending :free (DeepSeek, Kimi, GPT-OSS, Llama).', keyUrl:'https://openrouter.ai/keys' },
+  cerebras:   { label:'Cerebras', host:'api.cerebras.ai', defaultModel:'llama-3.3-70b', needsKey:true, base:'https://api.cerebras.ai/v1/chat/completions', free:'Free tier, very fast.', keyUrl:'https://cloud.cerebras.ai/' },
+  mistral:    { label:'Mistral', host:'api.mistral.ai', defaultModel:'mistral-small-latest', needsKey:true, base:'https://api.mistral.ai/v1/chat/completions', free:'Free Experiment tier.', keyUrl:'https://console.mistral.ai/api-keys' },
+  cohere:     { label:'Cohere', host:'api.cohere.com', defaultModel:'command-r-plus', needsKey:true, base:'https://api.cohere.com/compatibility/v1/chat/completions', free:'Trial key, limited calls.', keyUrl:'https://dashboard.cohere.com/api-keys' },
+  huggingface:{ label:'Hugging Face', host:'router.huggingface.co', defaultModel:'meta-llama/Llama-3.3-70B-Instruct', needsKey:true, base:'https://router.huggingface.co/v1/chat/completions', free:'Small free monthly credits.', keyUrl:'https://huggingface.co/settings/tokens' },
+  nvidia:     { label:'NVIDIA NIM', host:'integrate.api.nvidia.com', defaultModel:'meta/llama-3.3-70b-instruct', needsKey:true, base:'https://integrate.api.nvidia.com/v1/chat/completions', free:'Free developer access (phone verify may apply).', keyUrl:'https://build.nvidia.com/' },
+  sambanova:  { label:'SambaNova', host:'api.sambanova.ai', defaultModel:'Meta-Llama-3.3-70B-Instruct', needsKey:true, base:'https://api.sambanova.ai/v1/chat/completions', free:'Free tier/credits — check current terms.', keyUrl:'https://cloud.sambanova.ai/' },
+  cloudflare: { label:'Cloudflare Workers AI', host:'api.cloudflare.com', defaultModel:'@cf/meta/llama-3.1-8b-instruct', needsKey:true, extraLabel:'Cloudflare Account ID', free:'10,000 neurons/day free.', keyUrl:'https://dash.cloudflare.com/' },
+  github:     { label:'GitHub Models', host:'models.github.ai', defaultModel:'openai/gpt-4o-mini', needsKey:true, base:'https://models.github.ai/inference/chat/completions', free:'Free with GitHub token, rate-limited; availability may change.', keyUrl:'https://github.com/settings/tokens' },
+  zai:        { label:'Z.AI GLM', host:'api.z.ai', defaultModel:'glm-4.5-flash', needsKey:true, base:'https://api.z.ai/api/paas/v4/chat/completions', free:'GLM Flash free models.', keyUrl:'https://z.ai/model-api' },
+  siliconflow:{ label:'SiliconFlow', host:'api.siliconflow.com', defaultModel:'Qwen/Qwen2.5-7B-Instruct', needsKey:true, base:'https://api.siliconflow.com/v1/chat/completions', free:'Some free models/credits.', keyUrl:'https://cloud.siliconflow.com/' },
+  modelscope: { label:'ModelScope', host:'api-inference.modelscope.cn', defaultModel:'Qwen/Qwen2.5-72B-Instruct', needsKey:true, base:'https://api-inference.modelscope.cn/v1/chat/completions', free:'Free daily quota.', keyUrl:'https://modelscope.cn/' },
+  claude:     { label:'Claude (paid API)', host:'api.anthropic.com', defaultModel:'claude-sonnet-4-5-20250929', needsKey:true, free:'No free API tier. Subscription is not API access.', keyUrl:'https://console.anthropic.com/settings/keys' },
+  custom:     { label:'Custom OpenAI-compatible', host:'custom', defaultModel:'', needsKey:true, extraLabel:'Base URL (https://…/v1)', free:'Any other free/paid OpenAI-compatible API.', keyUrl:'' },
 };
 const SYSTEM = [
   'You are Meon, the agent inside Meo.N AI. The selected brain is the agent: plan and do the main work yourself.',
@@ -342,15 +353,17 @@ function correctTranscript(t){
   return s.replace(/\s+/g,' ').trim();
 }
 
-function guardSelected(provider, key){
+function guardSelected(provider, key, extra){
   const p = PROVIDERS[provider];
   if(!p) return { ok:false, error:'Unknown brain selected.' };
   if(p.needsKey && !(key && String(key).trim()))
     return { ok:false, error:p.label+' is selected but no '+p.label+' key is saved. I did not use another brain. Add the key in Settings → Brain & keys, or select a different brain.' };
+  if(p.extraLabel && !(extra && String(extra).trim()))
+    return { ok:false, error:p.label+' is selected but '+p.extraLabel+' is not saved. I did not use another brain. Add it in Settings → Brain & keys.' };
   return { ok:true };
 }
 
-function buildRequest(provider, key, model, messages){
+function buildRequest(provider, key, model, messages, extra){
   const m = (model && String(model).trim()) || PROVIDERS[provider].defaultModel;
   const sys = [{role:'system',content:SYSTEM}];
   if(provider==='gemini'){
@@ -372,10 +385,17 @@ function buildRequest(provider, key, model, messages){
     return { url:'https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model='+encodeURIComponent(m),
       init:{ method:'GET' }, model:m, last };
   }
-  const base = provider==='groq' ? 'https://api.groq.com/openai/v1/chat/completions'
-                                   : 'https://openrouter.ai/api/v1/chat/completions';
+  let base = PROVIDERS[provider].base || '';
+  if(provider==='cloudflare') base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(String(extra||'').trim())+'/ai/v1/chat/completions';
+  if(provider==='custom'){
+    let b=String(extra||'').trim().replace(/\/+$/,'');
+    if(!/^https:\/\//i.test(b)) b='https://'+b;
+    base=/\/chat\/completions$/i.test(b)?b:b+'/chat/completions';
+  }
+  const headers={'Content-Type':'application/json'};
+  if(key) headers['Authorization']='Bearer '+key;
   return { url:base,
-    init:{ method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+    init:{ method:'POST', headers,
       body:JSON.stringify({ model:m, temperature:0.3, messages:sys.concat(messages) }) }, model:m };
 }
 
@@ -396,7 +416,7 @@ function parseResponse(provider, status, data, requestedModel){
     text = c && c.message ? (c.message.content||'') : '';
     model = (data && data.model) || requestedModel; id = (data && data.id) || '';
   }
-  const proof = 'Proof: '+provider+' · '+p.host+' · '+model+(id?' · id '+id:'')+' · HTTP '+status;
+  const proof = 'Proof: '+provider+' · '+(p.host==='custom'?'custom endpoint':p.host)+' · '+model+(id?' · id '+id:'')+' · HTTP '+status;
   return { text:(text||'').trim(), model, id, proof };
 }
 
@@ -408,10 +428,10 @@ function providerError(provider, status, data){
   return p.label+' failed (HTTP '+status+')'+(msg?': '+msg:'')+'. I did not use another brain.';
 }
 
-async function callBrain(provider, key, model, messages, fetchFn){
-  const g = guardSelected(provider, key);
+async function callBrain(provider, key, model, messages, fetchFn, extra){
+  const g = guardSelected(provider, key, extra);
   if(!g.ok) return { ok:false, error:g.error, proof:'' };
-  const req = buildRequest(provider, key && String(key).trim(), model, messages);
+  const req = buildRequest(provider, key && String(key).trim(), model, messages, extra);
   let res;
   try { res = await fetchFn(req.url, req.init); }
   catch(e){ return { ok:false, error:PROVIDERS[provider].label+' could not be reached ('+(e.message||e)+'). I did not use another brain.', proof:'' }; }
@@ -477,7 +497,8 @@ const store = {
   set(k,v){ try{ localStorage.setItem('meon-web-'+k,JSON.stringify(v)); }catch(e){} }
 };
 let brain = store.get('brain','free');
-let keys = store.get('keys',{}), models = store.get('models',{});
+let keys = store.get('keys',{}), models = store.get('models',{}), extras = store.get('extras',{});
+if(!L.PROVIDERS[brain]) brain='free';
 let chats = store.get('chats',[]), currentId = store.get('currentId',null);
 let attachments = [], replyTo = null, voiceOn = store.get('voiceOn',true);
 let browse = { steps:[], idx:-1, timer:null, started:0 };
@@ -516,6 +537,7 @@ function renderMessages(){
   box.scrollTop=box.scrollHeight;
 }
 function renderBrain(){
+  if(!$('brainSelect').options.length) $('brainSelect').innerHTML=Object.keys(L.PROVIDERS).map(p=>'<option value="'+p+'">'+esc(L.PROVIDERS[p].label)+'</option>').join('');
   $('brainSelect').value=brain;
   $('brainFoot').textContent='Brain: '+L.PROVIDERS[brain].label+(L.PROVIDERS[brain].needsKey?(keys[brain]?' · key saved':' · no key'):'');
   $('voiceToggle').classList.toggle('off',!voiceOn);
@@ -533,7 +555,7 @@ function contextMessages(){
 }
 
 async function askBrain(messages){
-  return L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i));
+  return L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'');
 }
 
 async function send(spoken){
@@ -663,21 +685,27 @@ $('micBtn').onclick=toggleMic;
 
 /* ---------- Settings: keys (user pastes own, browser only) ---------- */
 function renderKeys(){
-  $('keyRows').innerHTML=['gemini','groq','openrouter','claude'].map(p=>
-    '<div class="key-row"><strong>'+L.PROVIDERS[p].label+'</strong> <span class="key-status">'+(keys[p]?'Key saved in this browser':'No key saved')+'</span>'+
-    '<div class="row"><input type="password" id="key-'+p+'" placeholder="Paste your '+L.PROVIDERS[p].label+' API key" autocomplete="off">'+
-    '<input type="text" id="model-'+p+'" placeholder="Model" value="'+esc(models[p]||L.PROVIDERS[p].defaultModel)+'"></div>'+
+  $('keyRows').innerHTML=Object.keys(L.PROVIDERS).map(p=>{ const P=L.PROVIDERS[p];
+    return '<details class="key-row"'+(p===brain?' open':'')+'><summary><strong>'+esc(P.label)+'</strong> <span class="key-status">'+(P.needsKey?(keys[p]?'Key saved in this browser':'No key saved'):(keys[p]?'Optional key saved':'No key needed'))+'</span></summary>'+
+    '<p class="muted">'+esc(P.free||'')+(P.keyUrl?' <a href="'+esc(P.keyUrl)+'" target="_blank" rel="noopener">Get key ↗</a>':'')+'</p>'+
+    '<div class="row"><input type="password" id="key-'+p+'" placeholder="'+(P.needsKey?'Paste your ':'Optional ')+esc(P.label)+' API key" autocomplete="off">'+
+    '<input type="text" id="model-'+p+'" placeholder="Model" value="'+esc(models[p]||P.defaultModel)+'"></div>'+
+    (P.extraLabel?'<div class="row"><input type="text" id="extra-'+p+'" placeholder="'+esc(P.extraLabel)+'" value="'+esc(extras[p]||'')+'"></div>':'')+
     '<div class="row"><button class="primary-btn" data-savekey="'+p+'">Save</button>'+
-    '<button class="ghost-btn" data-testkey="'+p+'">Test '+L.PROVIDERS[p].label+'</button>'+
-    '<button class="ghost-btn" data-delkey="'+p+'">Delete key</button><span class="key-status" id="keymsg-'+p+'"></span></div></div>').join('');
+    '<button class="ghost-btn" data-testkey="'+p+'">Test '+esc(P.label)+'</button>'+
+    '<button class="ghost-btn" data-delkey="'+p+'">Delete key</button><span class="key-status" id="keymsg-'+p+'"></span></div></details>'; }).join('');
   document.querySelectorAll('[data-savekey]').forEach(b=>b.onclick=()=>{ const p=b.dataset.savekey;
     const v=$('key-'+p).value.trim(); if(v) keys[p]=v; models[p]=$('model-'+p).value.trim();
-    store.set('keys',keys); store.set('models',models); renderKeys(); renderBrain(); });
+    const ex=$('extra-'+p); if(ex) extras[p]=ex.value.trim();
+    store.set('keys',keys); store.set('models',models); store.set('extras',extras); renderKeys(); renderBrain(); });
   document.querySelectorAll('[data-delkey]').forEach(b=>b.onclick=()=>{ delete keys[b.dataset.delkey]; store.set('keys',keys); renderKeys(); renderBrain(); });
   document.querySelectorAll('[data-testkey]').forEach(b=>b.onclick=async()=>{ const p=b.dataset.testkey;
+    const v=$('key-'+p).value.trim(); if(v) keys[p]=v; models[p]=$('model-'+p).value.trim();
+    const ex=$('extra-'+p); if(ex) extras[p]=ex.value.trim();
+    store.set('keys',keys); store.set('models',models); store.set('extras',extras);
     $('keymsg-'+p).textContent='Testing '+L.PROVIDERS[p].label+'…';
-    const r=await L.callBrain(p,keys[p]||'',models[p]||'',[{role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i));
-    $('keymsg-'+p).textContent=r.ok?('Works. '+r.proof):r.error; });
+    const r=await L.callBrain(p,keys[p]||'',models[p]||'',[{role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'');
+    $('keymsg-'+p).textContent=r.ok?('Works. '+r.proof):r.error; renderBrain(); });
 }
 
 /* ---------- Sidebar / views / misc ---------- */
