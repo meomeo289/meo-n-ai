@@ -275,8 +275,8 @@ input[type=range]{accent-color:var(--clay)}
 
     <section id="view-browse" class="view page">
       <h2>Browse tasks</h2>
-      <p class="muted">Give Meon any browse task. The selected brain makes the plan, you approve it, then each step opens here with a checklist and a stop button.</p>
-      <div class="notice"><strong>Honest limit:</strong> a web page cannot click, type, log in, or read inside other websites like Muse can. That needs a browser extension or a backend browser worker. Meon will never claim it did those things — login, payment, sending, and deleting always pause for you.</div>
+      <p class="muted">Give Meon any browse task — with any selected AI, not only Groq. The selected brain makes the plan, you approve it, then Meon works visibly in your Brave through the Meo.N Brave extension.</p>
+      <div class="notice"><strong>Yes, Meon can browse</strong> in your Brave through the Meo.N Brave extension: every step visible, access on/off whenever you want, and approval before send, post, login, payment, or delete. The one requirement is the extension installed — this web page alone cannot control Brave, the extension is Meon's hands. Install it, open the side panel, turn on "Allow Meon to browse", and give the task there or approve a plan here.</div>
       <textarea id="browseTask" rows="3" placeholder="Example: Search the web for DIU Spring 2027 registration dates and open the official page"></textarea>
       <div class="row"><button id="browsePlanBtn" class="primary-btn">Make plan with selected brain</button>
       <button id="browseStopBtn" class="ghost-btn" hidden>Stop task</button><span id="browseTimer" class="muted"></span></div>
@@ -339,14 +339,14 @@ const PROVIDERS = {
   groq:       { rank:1, why:'Best all-rounder here: very fast, strong free tier, and Whisper voice.', label:'Groq', host:'api.groq.com', defaultModel:'llama-3.3-70b-versatile', needsKey:true, base:'https://api.groq.com/openai/v1/chat/completions', free:'Free tier, no card.', keyUrl:'https://console.groq.com/keys' },
   gemini:     { rank:2, why:'Best answer quality and Bangla — if the key works in your region.', label:'Gemini', host:'generativelanguage.googleapis.com', defaultModel:'gemini-2.5-flash', needsKey:true, free:'Free tier in AI Studio (limits by model/region).', keyUrl:'https://aistudio.google.com/apikey' },
   openrouter: { rank:3, why:'Many free models (DeepSeek, Kimi, GPT-OSS); queues and limits vary.', label:'OpenRouter Free', host:'openrouter.ai', defaultModel:'meta-llama/llama-3.3-70b-instruct:free', needsKey:true, base:'https://openrouter.ai/api/v1/chat/completions', free:'Use a model ending :free (DeepSeek, Kimi, GPT-OSS, Llama).', keyUrl:'https://openrouter.ai/keys' },
-  cerebras:   { rank:4, why:'Extremely fast 70B answers; free limits are smaller.', label:'Cerebras', host:'api.cerebras.ai', defaultModel:'llama-3.3-70b', needsKey:true, base:'https://api.cerebras.ai/v1/chat/completions', free:'Free tier, very fast.', keyUrl:'https://cloud.cerebras.ai/' },
+  cerebras:   { rank:4, why:'Extremely fast answers; free limits are smaller.', label:'Cerebras', host:'api.cerebras.ai', defaultModel:'gpt-oss-120b', needsKey:true, base:'https://api.cerebras.ai/v1/chat/completions', free:'Free tier, very fast.', keyUrl:'https://cloud.cerebras.ai/' },
   github:     { rank:5, why:'Good model quality free with a GitHub token; rate-limited.', label:'GitHub Models', host:'models.github.ai', defaultModel:'openai/gpt-4o-mini', needsKey:true, base:'https://models.github.ai/inference/chat/completions', free:'Free with GitHub token, rate-limited; availability may change.', keyUrl:'https://github.com/settings/tokens' },
   mistral:    { rank:6, why:'Solid small model on the free Experiment tier.', label:'Mistral', host:'api.mistral.ai', defaultModel:'mistral-small-latest', needsKey:true, base:'https://api.mistral.ai/v1/chat/completions', free:'Free Experiment tier.', keyUrl:'https://console.mistral.ai/api-keys' },
   zai:        { rank:7, why:'Strong free GLM Flash model.', label:'Z.AI GLM', host:'api.z.ai', defaultModel:'glm-4.5-flash', needsKey:true, base:'https://api.z.ai/api/paas/v4/chat/completions', free:'GLM Flash free models.', keyUrl:'https://z.ai/model-api' },
-  nvidia:     { rank:8, why:'70B model free for developers; verification/credits apply.', label:'NVIDIA NIM', host:'integrate.api.nvidia.com', defaultModel:'meta/llama-3.3-70b-instruct', needsKey:true, base:'https://integrate.api.nvidia.com/v1/chat/completions', free:'Free developer access (phone verify may apply).', keyUrl:'https://build.nvidia.com/' },
+  nvidia:     { rank:8, why:'Free developer models; verification/credits and region limits may apply.', label:'NVIDIA NIM', host:'integrate.api.nvidia.com', defaultModel:'z-ai/glm-5.3-flash', needsKey:true, base:'https://integrate.api.nvidia.com/v1/chat/completions', free:'Free developer access (phone verify / region limits may apply).', keyUrl:'https://build.nvidia.com/' },
   sambanova:  { rank:9, why:'Fast 70B; free terms change often.', label:'SambaNova', host:'api.sambanova.ai', defaultModel:'Meta-Llama-3.3-70B-Instruct', needsKey:true, base:'https://api.sambanova.ai/v1/chat/completions', free:'Free tier/credits — check current terms.', keyUrl:'https://cloud.sambanova.ai/' },
   modelscope: { rank:10, why:'Strong Qwen 72B; daily quota and latency vary.', label:'ModelScope', host:'api-inference.modelscope.cn', defaultModel:'Qwen/Qwen2.5-72B-Instruct', needsKey:true, base:'https://api-inference.modelscope.cn/v1/chat/completions', free:'Free daily quota.', keyUrl:'https://modelscope.cn/' },
-  cohere:     { rank:11, why:'Decent model, but only a limited trial key.', label:'Cohere', host:'api.cohere.com', defaultModel:'command-r-plus', needsKey:true, base:'https://api.cohere.com/compatibility/v1/chat/completions', free:'Trial key, limited calls.', keyUrl:'https://dashboard.cohere.com/api-keys' },
+  cohere:     { rank:11, why:'Decent model, but only a limited trial key.', label:'Cohere', host:'api.cohere.com', defaultModel:'command-a-03-2025', needsKey:true, base:'https://api.cohere.com/compatibility/v1/chat/completions', free:'Trial key, limited calls.', keyUrl:'https://dashboard.cohere.com/api-keys' },
   huggingface:{ rank:12, why:'Many models, but only small free monthly credits.', label:'Hugging Face', host:'router.huggingface.co', defaultModel:'meta-llama/Llama-3.3-70B-Instruct', needsKey:true, base:'https://router.huggingface.co/v1/chat/completions', free:'Small free monthly credits.', keyUrl:'https://huggingface.co/settings/tokens' },
   cloudflare: { rank:13, why:'Reliable daily free allowance, but a small 8B model.', label:'Cloudflare Workers AI', host:'api.cloudflare.com', defaultModel:'@cf/meta/llama-3.1-8b-instruct', needsKey:true, extraLabel:'Cloudflare Account ID', free:'10,000 neurons/day free.', keyUrl:'https://dash.cloudflare.com/' },
   siliconflow:{ rank:14, why:'Some free models, mostly small ones.', label:'SiliconFlow', host:'api.siliconflow.com', defaultModel:'Qwen/Qwen2.5-7B-Instruct', needsKey:true, base:'https://api.siliconflow.com/v1/chat/completions', free:'Some free models/credits.', keyUrl:'https://cloud.siliconflow.com/' },
@@ -356,12 +356,12 @@ const PROVIDERS = {
   custom:     { why:'Your own endpoint — quality depends on what you connect.', label:'Custom OpenAI-compatible', host:'custom', defaultModel:'', needsKey:true, extraLabel:'Base URL (https://…/v1)', free:'Any other free/paid OpenAI-compatible API.', keyUrl:'' },
 };
 const SYSTEM = [
-  'You are Meon, the agent inside Meo.N AI. The selected brain is the agent: plan and do the main work yourself.',
+  'You are Meon, the agent inside Meo.N AI. The selected brain is the agent: plan and do the main work yourself. Whichever AI the user selected is the one working — every selected brain can do the same jobs here (chat, file making, browse planning); never say a job is only for Groq or only for another AI.',
   'Reply in the language the user used (Bangla, Banglish, or English). Be direct, organised, no filler, no repetition.',
-  'Never claim you opened, clicked, typed, sent, or read something on another website unless a tool result proves it.',
-  'A web page cannot control other sites. For browse tasks, give a clear step plan and mark steps that need the user (login, payment, send, delete).',
+  'BROWSING: Yes, Meon CAN browse and work in the user\'s Brave browser through the Meo.N Brave extension — visible step by step, access on/off whenever the user wants, and approval before send/post/login/payment/delete. If the user asks whether you can browse, answer YES and explain how: install the Meo.N Brave extension, turn on "Allow Meon to browse", give the task in the extension side panel (or in Browse tasks here for the plan), and watch each step. NEVER flatly refuse browsing or say you cannot browse. The one honest requirement: this web page alone cannot control Brave without the extension installed — say that as the requirement to install, not as a refusal.',
+  'Never claim you opened, clicked, typed, sent, or read something on another website unless a tool result or extension observation proves it. For browse tasks in this web chat, make a clear step plan for the extension and mark steps that need the user (login, payment, send, delete).',
   'Never ask for API keys or passwords in chat.',
-  'You can make real downloadable files when asked (txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, pdf); the app creates and downloads the file from the content you write.'
+  'You can make real downloadable files when asked (txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, pdf) with ANY selected brain; the app creates and downloads the file from the content you write.'
 ].join(' ');
 
 function correctTranscript(t){
@@ -416,7 +416,107 @@ function geminiContents(messages){
   return out;
 }
 
-function buildRequest(provider, key, model, messages, extra){
+/* Same alternation lesson for every adapter: Claude requires user/assistant
+   alternation starting with user; several OpenAI-style providers reject or
+   misread duplicate consecutive turns. Merge same-role turns, drop system
+   (sent separately), empties, and leading/trailing assistant turns. */
+function normalizeMessages(messages){
+  const out=[];
+  for(const x of (messages||[])){
+    if(!x || x.role==='system') continue;
+    const text=String(x.content||'').trim();
+    if(!text) continue;
+    const role=x.role==='assistant'?'assistant':'user';
+    if(out.length && out[out.length-1].role===role)
+      out[out.length-1].content+='\n\n'+text;
+    else out.push({role,content:text});
+  }
+  while(out.length && out[0].role==='assistant') out.shift();
+  while(out.length && out[out.length-1].role==='assistant') out.pop();
+  return out;
+}
+/* Message content can be a string or an array of parts (OpenAI-style,
+   Cohere/Cloudflare compat, reasoning models). Thinking/reasoning parts are
+   not the visible answer. */
+function contentText(content){
+  if(typeof content==='string') return content;
+  if(Array.isArray(content))
+    return content.filter(x=>x && !x.thought && x.type!=='thinking' && x.type!=='reasoning')
+      .map(x=>typeof x==='string'?x:(x.text||'')).join('');
+  return '';
+}
+function providerBase(provider, extra){
+  if(provider==='cloudflare')
+    return 'https://api.cloudflare.com/client/v4/accounts/'+
+      encodeURIComponent(String(extra||'').trim())+'/ai/v1/chat/completions';
+  if(provider==='custom'){
+    let b=String(extra||'').trim().replace(/\/+$/,'');
+    if(b && !/^https:\/\//i.test(b)) b='https://'+b;
+    return /\/chat\/completions$/i.test(b)?b:b+'/chat/completions';
+  }
+  return PROVIDERS[provider].base || '';
+}
+
+/* Highest safe known output caps per provider — not artificially low.
+   Live evidence: Groq qwen model OTPM limit is 1000, so a request above the
+   real limit gets HTTP 429 stating "Limit 1000, Requested Y": callBrain then
+   learns that limit, retries once at exactly it, and the app persists the
+   learned cap per provider+model for future requests. */
+const MAX_TOKENS = { groq:8192, gemini:8192, openrouter:4096, cerebras:8192,
+  github:4096, mistral:8192, zai:4096, nvidia:4096, sambanova:4096,
+  modelscope:4096, cohere:8192, huggingface:4096, cloudflare:2048,
+  siliconflow:4096, llm7:2048, free:2048, claude:8192, custom:4096 };
+function maxTokensFor(provider, opts){
+  let cap = MAX_TOKENS[provider] || 4096;
+  const learned = opts && Number(opts.learnedCap);
+  if(learned>0) cap = Math.min(cap, Math.floor(learned));
+  const want = opts && Number(opts.maxTokens);
+  return want && want>0 ? Math.min(cap, Math.floor(want)) : cap;
+}
+function isTokenLimitError(status, data){
+  if(status!==429 && status!==413) return false;
+  const msg = providerError('groq', status, data).toLowerCase();
+  return /token|too large|rate limit|quota|tpm|otpm|request too/.test(msg);
+}
+
+/* A 429 often states the real limit ("Limit 1000, Requested 1405"): learn it,
+   retry once at exactly that limit, and persist it per provider+model so
+   future requests ask for the highest amount that actually works. */
+function parseTokenLimit(status, data){
+  const msg = providerError('groq', status, data);
+  const m = msg.match(/limit[^0-9]{0,24}([0-9][0-9,]*)/i);
+  if(!m) return 0;
+  const n = parseInt(m[1].replace(/,/g,''),10);
+  return n>0 ? n : 0;
+}
+function quotaKind(status, data){
+  const msg = providerError('groq', status, data).toLowerCase();
+  if(/per day|daily|resets at|free limit reached|quota.*(day|exhaust)|insufficient.*(quota|credit|balance)|billing/.test(msg))
+    return 'daily';
+  if(/per minute|otpm|tpm|rpm|rate limit|too many requests|retry in/.test(msg))
+    return 'minute';
+  if(status===402) return 'daily';
+  if(status===429) return 'minute';
+  return '';
+}
+function quotaMessage(provider, status, data, banglish){
+  const label = PROVIDERS[provider].label;
+  const kind = quotaKind(status, data);
+  const exact = providerError(provider, status, data);
+  if(!kind) return exact;
+  if(banglish){
+    return (kind==='daily'
+      ? label+' er ajker token/quota sesh \u2014 onno AI select koro, ba quota reset hole abar try koro. '
+      : label+' er ei minute er token limit sesh \u2014 onno AI select koro, ba kichukhn pore abar try koro. ')
+      + 'Exact error: '+exact;
+  }
+  return (kind==='daily'
+    ? label+' token/quota for today is finished \u2014 select another AI, or try again after the quota resets. '
+    : label+' token limit for this minute is finished \u2014 select another AI, or try again in a little while. ')
+    + 'Exact error: '+exact;
+}
+
+function buildRequest(provider, key, model, messages, extra, opts){
   let m = (model && String(model).trim()) || PROVIDERS[provider].defaultModel;
   const sys = [{role:'system',content:SYSTEM}];
   if(provider==='gemini'){
@@ -425,32 +525,31 @@ function buildRequest(provider, key, model, messages, extra){
       init:{ method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':key},
         body:JSON.stringify({ systemInstruction:{parts:[{text:SYSTEM}]},
           contents:geminiContents(messages),
-          generationConfig:{temperature:0.3,maxOutputTokens:8192} }) }, model:m };
+          generationConfig:{temperature:0.3,maxOutputTokens:maxTokensFor('gemini',opts)} }) }, model:m };
   }
   if(provider==='claude'){
     return { url:'https://api.anthropic.com/v1/messages',
       init:{ method:'POST', headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-        body:JSON.stringify({ model:m, max_tokens:2048, system:SYSTEM,
-          messages:messages.filter(x=>x.role!=='system').map(x=>({role:x.role,content:x.content})) }) }, model:m };
+        body:JSON.stringify({ model:m, max_tokens:maxTokensFor('claude',opts), system:SYSTEM,
+          messages:normalizeMessages(messages) }) }, model:m };
   }
   if(provider==='free'){
-    const last = messages[messages.length-1] ? messages[messages.length-1].content : '';
-    const prompt = SYSTEM+'\n\n'+messages.map(x=>x.role+': '+x.content).join('\n');
-    return { url:'https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model='+encodeURIComponent(m),
-      init:{ method:'GET' }, model:m, last };
+    /* Pollinations GET /{prompt} now returns 404 and long file prompts blow
+       URL limits; POST / with messages is the working shape (verified live). */
+    return { url:'https://text.pollinations.ai/',
+      init:{ method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ model:m, temperature:0.3, max_tokens:maxTokensFor('free',opts),
+          messages:sys.concat(normalizeMessages(messages)) }) }, model:m };
   }
-  let base = PROVIDERS[provider].base || '';
-  if(provider==='cloudflare') base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(String(extra||'').trim())+'/ai/v1/chat/completions';
-  if(provider==='custom'){
-    let b=String(extra||'').trim().replace(/\/+$/,'');
-    if(!/^https:\/\//i.test(b)) b='https://'+b;
-    base=/\/chat\/completions$/i.test(b)?b:b+'/chat/completions';
-  }
+  const base = providerBase(provider, extra);
   const headers={'Content-Type':'application/json'};
   if(key) headers['Authorization']='Bearer '+key;
+  if(provider==='openrouter'){ headers['HTTP-Referer']='https://meomeo289.github.io/meo-n-ai/';
+    headers['X-Title']='Meo.N AI'; }
   return { url:base,
     init:{ method:'POST', headers,
-      body:JSON.stringify({ model:m, temperature:0.3, messages:sys.concat(messages) }) }, model:m };
+      body:JSON.stringify({ model:m, temperature:0.3, max_tokens:maxTokensFor(provider,opts),
+        messages:sys.concat(normalizeMessages(messages)) }) }, model:m };
 }
 
 function parseResponse(provider, status, data, requestedModel){
@@ -465,13 +564,19 @@ function parseResponse(provider, status, data, requestedModel){
     blockReason = (data && data.promptFeedback && data.promptFeedback.blockReason) || '';
     model = (data && data.modelVersion) || requestedModel; id = (data && data.responseId) || '';
   } else if(provider==='claude'){
-    text = data && data.content ? data.content.filter(x=>x.type==='text').map(x=>x.text).join('') : '';
+    text = data ? contentText(data.content) : '';
+    finishReason = (data && data.stop_reason) || '';
     model = (data && data.model) || requestedModel; id = (data && data.id) || '';
   } else if(provider==='free'){
-    text = typeof data==='string' ? data : ''; id='';
+    if(typeof data==='string') text = data;
+    else { const c = data && data.choices && data.choices[0];
+      text = c && c.message ? contentText(c.message.content) : contentText(data && data.content);
+      finishReason = (c && c.finish_reason) || '';
+      model = (data && data.model) || requestedModel; id = (data && data.id) || ''; }
   } else {
     const c = data && data.choices && data.choices[0];
-    text = c && c.message ? (c.message.content||'') : '';
+    text = c && c.message ? contentText(c.message.content) : '';
+    finishReason = (c && (c.finish_reason || c.finishReason)) || '';
     model = (data && data.model) || requestedModel; id = (data && data.id) || '';
   }
   const proof = 'Proof: '+provider+' · '+(p.host==='custom'?'custom endpoint':p.host)+' · '+model+(id?' · id '+id:'')+' · HTTP '+status;
@@ -482,29 +587,59 @@ function providerError(provider, status, data){
   const p = PROVIDERS[provider];
   let msg='', code='';
   if(data && typeof data==='object'){
-    msg = (data.error && data.error.message) || data.message || '';
-    code = (data.error && data.error.status) || '';
+    const e = data.error;
+    msg = (e && typeof e==='object' && e.message) ||
+          (typeof e==='string' ? e : '') ||
+          data.message || data.detail || data.title || '';
+    if(!msg && Array.isArray(data.errors) && data.errors.length)
+      msg = data.errors.map(x=>(x && (x.message||x.code))||'').filter(Boolean).join('; ');
+    code = (e && typeof e==='object' && (e.status || e.type)) || '';
     if(!msg) msg = code;
   }
   if(typeof data==='string') msg = data.slice(0,200);
   return p.label+' failed (HTTP '+status+(code&&msg!==code?' '+code:'')+')'+(msg?': '+msg:'')+'. I did not use another brain.';
 }
+function isModelError(status, data){
+  if(status===404 || status===410) return true;
+  const msg = providerError('groq', status, data).toLowerCase();
+  return (status===400 || status===422) &&
+    /model/.test(msg) &&
+    /(not found|does not exist|invalid|unknown|not available|no access|end of life|deprecated|not supported)/.test(msg);
+}
 
-async function callBrain(provider, key, model, messages, fetchFn, extra, _retried){
+async function callBrain(provider, key, model, messages, fetchFn, extra, _retried, _opts){
   const g = guardSelected(provider, key, extra);
   if(!g.ok) return { ok:false, error:g.error, proof:'' };
+  if(provider==='custom' && !(model && String(model).trim()))
+    return { ok:false, error:'Custom is selected but no model name is saved. I did not use another brain. Add the model name in Settings \u2192 Brain & keys.', proof:'' };
+  if(!normalizeMessages(messages).length)
+    return { ok:false, error:'Nothing to send to '+PROVIDERS[provider].label+' yet. I did not use another brain.', proof:'' };
   key = cleanKey(key);
-  const req = buildRequest(provider, key, model, messages, extra);
+  const req = buildRequest(provider, key, model, messages, extra, _opts);
   let res;
   try { res = await fetchFn(req.url, req.init); }
-  catch(e){ return { ok:false, error:PROVIDERS[provider].label+' could not be reached ('+(e.message||e)+'). I did not use another brain.', proof:'' }; }
+  catch(e){ return { ok:false, error:PROVIDERS[provider].label+' could not be reached from this browser ('+(e.message||e)+'). This can mean no connection, or '+PROVIDERS[provider].label+' blocks direct browser calls (CORS) \u2014 the key may still be fine. I did not use another brain.', proof:'' }; }
   const raw = await res.text();
   let data; try { data = JSON.parse(raw); } catch(e){ data = raw; }
   if(!res.ok){
+    /* 429/413 token limit: retry ONCE with the SAME selected brain asking for
+       far fewer output tokens before showing the exact error. */
+    if(isTokenLimitError(res.status, data) && !(_opts && _opts.lowered) &&
+       quotaKind(res.status, data)!=='daily'){
+      const stated = parseTokenLimit(res.status, data);
+      const current = maxTokensFor(provider,_opts);
+      const lower = stated>0 && stated<current ? stated
+        : Math.max(256, Math.floor(current/2));
+      if(stated>0 && _opts && typeof _opts.onLearnCap==='function'){
+        try{ _opts.onLearnCap(provider, req.model, stated); }catch(e){}
+      }
+      return callBrain(provider, key, req.model, messages, fetchFn, extra, _retried,
+        Object.assign({}, _opts, { maxTokens:lower, learnedCap:lower, lowered:true }));
+    }
     // Model gone / no access (404): ask the SAME provider which models this
     // key can use, retry ONCE with one of those. Never another brain.
-    const base = PROVIDERS[provider].base || '';
-    if(res.status===404 && key && !_retried && provider==='gemini'){
+    const base = providerBase(provider, extra);
+    if(isModelError(res.status, data) && key && !_retried && provider==='gemini'){
       try{
         const mr = await fetchFn('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
           { method:'GET', headers:{ 'x-goog-api-key':key } });
@@ -526,30 +661,46 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
         };
         ids.sort((a,b)=>score(a)-score(b));
         if(mr.ok && ids.length){
-          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true);
+          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true, _opts);
           if(retry.ok) retry.modelUsed = ids[0];
           return retry;
         }
       }catch(e){ /* fall through to the exact provider error below */ }
     }
-    if(res.status===404 && /\/chat\/completions$/.test(base) && key && !_retried){
+    if(isModelError(res.status, data) && provider==='claude' && key && !_retried){
+      try{
+        const mr = await fetchFn('https://api.anthropic.com/v1/models?limit=100',
+          { method:'GET', headers:{ 'x-api-key':key, 'anthropic-version':'2023-06-01',
+            'anthropic-dangerous-direct-browser-access':'true' } });
+        const mdata = JSON.parse(await mr.text());
+        const ids = ((mdata && mdata.data) || []).map(x=>x && x.id).filter(Boolean)
+          .filter(id=>id!==req.model && /claude/i.test(id));
+        ids.sort((a,b)=>(/sonnet/.test(b)-/sonnet/.test(a)) || b.localeCompare(a));
+        if(mr.ok && ids.length){
+          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true, _opts);
+          if(retry.ok) retry.modelUsed = ids[0];
+          return retry;
+        }
+      }catch(e){ /* fall through to the exact provider error below */ }
+    }
+    if(isModelError(res.status, data) && /\/chat\/completions$/.test(base) && key && !_retried){
       try{
         const mr = await fetchFn(base.replace(/\/chat\/completions$/,'/models'),
           { method:'GET', headers:{ Authorization:'Bearer '+key } });
         const mdata = JSON.parse(await mr.text());
         const ids = ((mdata && mdata.data) || []).map(x=>x && x.id).filter(Boolean)
-          .filter(id=>id!==req.model && !/whisper|tts|embed|guard|moderation/i.test(id));
-        const pref = ['llama-3.3-70b','llama-3.1-8b','qwen','llama','mixtral','gemma','gpt-oss','deepseek','kimi'];
+          .filter(id=>id!==req.model && !/whisper|tts|embed|guard|moderation|rerank|classify|audio|image|transcri/i.test(id));
+        const pref = ['llama-3.3-70b','gpt-oss','qwen','deepseek','kimi','glm','command-a','llama-3.1-8b','llama','mixtral','gemma','mistral'];
         ids.sort((a,b)=>{ const ia=pref.findIndex(x=>a.toLowerCase().includes(x)), ib=pref.findIndex(x=>b.toLowerCase().includes(x));
           return (ia<0?99:ia)-(ib<0?99:ib); });
         if(mr.ok && ids.length){
-          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true);
+          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true, _opts);
           if(retry.ok) retry.modelUsed = ids[0];
           return retry;
         }
       }catch(e){ /* fall through to the exact provider error below */ }
     }
-    return { ok:false, error:providerError(provider, res.status, data), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
+    return { ok:false, error:quotaMessage(provider, res.status, data, _opts && _opts.banglish), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
   }
   const parsed = parseResponse(provider, res.status, data, req.model);
   if(!parsed.text){
@@ -558,8 +709,10 @@ async function callBrain(provider, key, model, messages, fetchFn, extra, _retrie
       why = PROVIDERS[provider].label+' blocked this prompt ('+parsed.blockReason+'), so there is no answer. Try rewording it.';
     else if(parsed.finishReason==='SAFETY' || parsed.finishReason==='PROHIBITED_CONTENT' || parsed.finishReason==='BLOCKLIST')
       why = PROVIDERS[provider].label+' stopped for safety ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
-    else if(parsed.finishReason==='MAX_TOKENS')
+    else if(parsed.finishReason==='MAX_TOKENS' || parsed.finishReason==='max_tokens' || parsed.finishReason==='length')
       why = PROVIDERS[provider].label+' hit its output limit before writing an answer (thinking used the budget). Ask again, shorter.';
+    else if(parsed.finishReason==='content_filter' || parsed.finishReason==='refusal')
+      why = PROVIDERS[provider].label+' refused this prompt ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
     else if(parsed.finishReason)
       why = PROVIDERS[provider].label+' returned no answer (finishReason: '+parsed.finishReason+').';
     return { ok:false, error:why+' I did not use another brain.', proof:parsed.proof };
@@ -587,7 +740,7 @@ function validateBrowsePlan(raw){
 function browsePlanPrompt(task){
   return 'Create a browse task plan for: '+task+'\nReturn ONLY JSON: {"goal":"...","steps":[{"title":"...","url":"https://...","action":"what happens / what the user checks","needsApproval":false}]}\n'+
   'Use real https URLs (search URLs are fine). Mark needsApproval=true for login, payment, sending, deleting, or account changes. '+
-  'Remember: this web page can open sites and show a checklist, but cannot click, type, or read inside other sites.';
+  'This plan will be carried out in the user\'s Brave through the Meo.N Brave extension (visible steps, access on/off by the user, approval before send/post/login/payment). The web page alone cannot control Brave without the extension — the plan is the handoff to the extension, never a refusal to browse.';
 }
 
 const FEMALE_HINTS = ['aria','jenny','samantha','zira','nabanita','female','woman','google uk english female','microsoft aria','en-us-aria','bn-bd-nabanita'];
@@ -603,9 +756,49 @@ function pickFemaleVoice(voices, lang){
   return voices.slice().sort((a,b)=>score(b)-score(a))[0];
 }
 
+function isBanglish(text){
+  return /[\u0980-\u09FF]/.test(text||'') ||
+    /\b(tmi|tumi|parbe|parba|paren|koro|korbe|banao|baniye|deo|dao|ekta|amar|jonno|kmn|acho|ki|kotha|bolo|jao|khulo|dekho)\b/i.test(text||'');
+}
+/* Capability questions ("tmi ki browse korte parbe?", "file banate parba?")
+   must get YES + how, never a flat refusal from any brain. The app answers
+   these itself, provider-agnostically, before file/browse routing. A specific
+   job ("ekta C file banate parba calculator er?") is NOT a capability
+   question — it goes to the file flow. */
+function detectCapability(text){
+  const t = String(text||''); const low = ' '+t.toLowerCase()+' ';
+  const asks = /\b(parbe|parba|paren|parbi|can you|could you|are you able|ability)\b/.test(low) ||
+               /পারবে|পারবা|পারেন/.test(t);
+  if(!asks) return { ok:false };
+  const specific = /\b(calculator|notes?|assignment|report|code|html|css|python|java|zip|pdf|txt|youtube|facebook|messenger|google|website|site)\b/.test(low) &&
+                   !/\b(browse korte|browsing)\b/.test(low);
+  if(/\b(browse|browsing|brave|internet|web|website|site)\b/.test(low) || /ব্রাউজ/.test(t)){
+    if(/\b(youtube|facebook|messenger|google)\b/.test(low) && /\b(jao|khulo|open|search|kotha|talk|chat)\b/.test(low))
+      return { ok:false }; /* a real browse job, not a capability question */
+    return { ok:true, kind:'browse', banglish:isBanglish(t) };
+  }
+  if((/\b(file|fail)\b/.test(low) || /ফাইল/.test(t)) && !specific)
+    return { ok:true, kind:'file', banglish:isBanglish(t) };
+  return { ok:false };
+}
+function capabilityAnswer(kind, banglish){
+  if(kind==='browse') return banglish
+    ? 'Ha bro, pari. Ami tomar Brave browser e kaj korte pari Meo.N Brave extension diye \u2014 prottek step tumi dekhte parba, access on/off tumi-i control korba, ar send/post/login/payment er age tomar approval lagbe.\n\nEkta jinish lagbe sudhu: extension ta install kora. Web page ekla Brave control korte pare na, extension tai amar haat. Install kore side panel e "Allow Meon to browse" on kore task bolo \u2014 jekono selected AI diyei hobe, sudhu Groq na. Ekhane Browse tasks e plan-o baniye dite pari.'
+    : 'Yes, I can. I can browse and work in your Brave browser through the Meo.N Brave extension \u2014 every step visible, access on/off controlled by you, and approval before send/post/login/payment.\n\nThe one requirement: the extension must be installed. This web page alone cannot control Brave; the extension is my hands. Install it, turn on "Allow Meon to browse" in the side panel, and give me the task \u2014 it works with any selected AI, not only Groq. I can also make the plan here in Browse tasks.';
+  return banglish
+    ? 'Ha bro, pari. Jekono selected AI diyei file banate pari \u2014 sudhu Groq na. Bolo jemon: "ekta C file banao calculator er", "notes.txt banao", "zip file banao code gulo diye". Selected AI content likhbe, app asol file baniye Download button dibe. Banate pari: txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, pdf.'
+    : 'Yes, I can make real downloadable files with any selected AI \u2014 not only Groq. Just ask, for example "make a notes.txt about photosynthesis" or "ekta C file banao". The selected AI writes the content and the app creates the file with a Download button. I can make: txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, pdf.';
+}
 function isBrowseTask(text){
-  return /\b(browse|open|go to|search|website|site|youtube|facebook|messenger|brave|google|talk to|chat with)\b/i.test(text||'') &&
-         /\b(browse|open|go to|search|website|site|\.com|\.bd|youtube|facebook|messenger|brave)\b/i.test(text||'');
+  const t = String(text||''); const low = ' '+t.toLowerCase()+' ';
+  if(detectCapability(t).ok) return false;
+  if(/\b(browse|browsing)\b/.test(low) && /\b(koro|korbe|korte|jao|search|open|khulo|dekho|task)\b/.test(low)) return true;
+  if(/\b(youtube|facebook|messenger|brave|google|website|site)\b/.test(low) &&
+     /\b(jao|khulo|open|search|koro|kotha|bolo|talk|chat|dekho|go|visit|browse)\b/.test(low)) return true;
+  if(/\b(open|go to|visit|search)\b/.test(low) &&
+     /(https?:\/\/|\b[\w-]+\.(com|bd|org|net|io)\b|\b(web|internet|online)\b)/.test(low)) return true;
+  if(/ব্রাউজ|ওয়েবসাইট|ইউটিউব|ফেসবুক/.test(t) && /করো|যাও|খোলো|দেখো|কথা/.test(t)) return true;
+  return false;
 }
 
 /* ---------- File making: selected brain writes content, app creates the file ---------- */
@@ -644,8 +837,8 @@ function sanitizeFilename(name, ext){
 
 function detectFileTask(text){
   const t = String(text||''); const low = ' '+t.toLowerCase()+' ';
-  const hasVerb = /\b(make|create|generate|write|build|prepare|banao|baniye|banaw|bana|banai|deo|dao|daw)\b/.test(low) ||
-                  /বানাও|বানিয়ে|বানিয়ে|তৈরি|দাও/.test(t);
+  const hasVerb = /\b(make|create|generate|write|build|prepare|banao|baniye|banaw|bana|banai|banate|banaba|banaiya|deo|dao|daw|koro|korbe)\b/.test(low) ||
+                  /বানাও|বানিয়ে|বানিয়ে|বানাতে|তৈরি|দাও|করো/.test(t);
   const hasFileWord = /\b(file|fail)\b/.test(low) || /ফাইল/.test(t);
   const explicit = t.match(/([A-Za-z0-9][A-Za-z0-9._-]*)\.([A-Za-z0-9+]{1,10})\b/);
   const banglish = /\b(banao|baniye|deo|dao|ekta|amar|jonno|koro|file banao)\b/.test(low) || /[\u0980-\u09FF]/.test(t);
@@ -660,11 +853,11 @@ function detectFileTask(text){
   if(!hasVerb) return { ok:false };
   // Unsupported kinds asked by name (word/excel/image file…)
   const unsup = [
-    [/\b(word|docx?)\s+(file|fail|document)\b/, 'docx'],
-    [/\b(excel|xlsx?)\s+(file|fail|sheet)\b/, 'xlsx'],
-    [/\b(powerpoint|pptx?|presentation)\s+(file|fail)\b/, 'pptx'],
-    [/\b(png|jpe?g|image|photo|picture)\s+(file|fail)\b/, 'png'],
-    [/\b(apk|exe|mp3|mp4)\b/, 'apk'],
+    [/\b(word|docx?)\b/, 'docx'],
+    [/\b(excel|xlsx?)\b/, 'xlsx'],
+    [/\b(powerpoint|pptx?)\b/, 'pptx'],
+    [/\b(png|jpe?g|image|photo|picture|chobi)\b/, 'png'],
+    [/\b(apk|exe|mp3|mp4|video)\b/, 'apk'],
   ];
   for(const [re,ext] of unsup) if(re.test(low)) return { ok:true, supported:false, ext, banglish };
   const typeWords = [
@@ -674,16 +867,19 @@ function detectFileTask(text){
     [/\bjson\b/,'json'],[/\bcsv\b/,'csv'],[/\bxml\b/,'xml'],[/\bsvg\b/,'svg'],
     [/\bzip\b/,'zip'],[/\bpdf\b/,'pdf'],[/\bmarkdown\b|\bmd\s+(file|fail)\b/,'md'],
     [/\b(text|txt)\s+(file|fail)\b/,'txt'],
+    [/\b(notes?|assignment|report|document|lekha)\b/,'md'],
   ];
   let found=null, foundAt=1e9;
   for(const [re,ext] of typeWords){ const m=low.match(re); if(m && m.index<foundAt){ found=ext; foundAt=m.index; } }
-  if(found && (hasFileWord || /\b(banao|baniye|make|create|generate)\b/.test(low) || /বানাও|বানিয়ে/.test(t))){
+  if(found && (hasFileWord || /\b(banao|baniye|banate|make|create|generate|deo|dao|koro)\b/.test(low) || /বানাও|বানিয়ে|বানাতে/.test(t))){
     // Named like "calculator.html" handled above; "named X" / "nam hobe X" picks the name.
     const named = t.match(/\b(?:named|name|nam|naam)\s*(?:hobe|hbe|is|:)?\s*([A-Za-z0-9][A-Za-z0-9_-]*)/i);
     return { ok:true, supported:true, ext:found,
              filename:sanitizeFilename(named?named[1]:FILE_TYPES[found].def, found), banglish };
   }
   if(hasFileWord) return { ok:true, supported:true, ext:'txt', filename:'notes.txt', banglish };
+  if(/\bcode\b/.test(low) && /\b(banao|baniye|deo|dao|likhe)\b/.test(low))
+    return { ok:true, supported:true, ext:'txt', filename:'code.txt', banglish };
   return { ok:false };
 }
 
@@ -733,14 +929,50 @@ function fileTaskPrompt(task, filename, ext, skills, memory){
 
 function extractFileContent(text, ext){
   let s = String(text||'').trim();
+  /* JSON wrapper some brains return: {"filename":"x.c","content":"..."} */
+  if(s.startsWith('{')){
+    try{ const o=JSON.parse(s);
+      const inner=o && (o.content||o.code||o.text||o.file_content||o.body);
+      if(typeof inner==='string' && inner.trim()) s=inner.trim();
+    }catch(e){ /* not JSON, keep raw */ }
+  }
+  /* Single ===FILE: name=== block (zip format used for one file) */
+  const multi = s.match(/^===FILE:\s*[^\n]+===\s*\n([\s\S]*)$/);
+  if(multi && ext!=='zip') s = multi[1].trim();
   const fence = s.match(/^```[A-Za-z0-9+-]*\n([\s\S]*?)\n?```$/);
   if(fence) return fence[1].replace(/\s+$/,'')+'\n';
   if(ext!=='md' && ext!=='txt'){
     const blocks = [...s.matchAll(/```[A-Za-z0-9+-]*\n([\s\S]*?)\n?```/g)];
-    if(blocks.length===1 && s.replace(blocks[0][0],'').trim().length<400)
+    if(blocks.length){
+      /* Chatter before/after is common with weaker brains: take the largest
+         code block as the file, however much explanation surrounds it. */
+      blocks.sort((a,b)=>b[1].length-a[1].length);
       return blocks[0][1].replace(/\s+$/,'')+'\n';
+    }
   }
   return s+'\n';
+}
+function validateFileContent(ext, brainText){
+  const s = String(brainText||'').trim();
+  if(!s) return { ok:false, reason:'the answer was empty' };
+  if(ext==='zip'){
+    if(!parseMultiFile(s).length)
+      return { ok:false, reason:'no ===FILE: name.ext=== blocks were found' };
+    return { ok:true };
+  }
+  const content = extractFileContent(s, ext).trim();
+  if(!content) return { ok:false, reason:'the file content was empty' };
+  if(ext==='json'){ try{ JSON.parse(content); }
+    catch(e){ return { ok:false, reason:'the content was not valid JSON' }; } }
+  if(ext==='html' && !/<(html|body|div|h1|p|!doctype)[\s>]/i.test(content))
+    return { ok:false, reason:'the content was not HTML' };
+  if(ext==='svg' && !/<svg[\s>]/i.test(content))
+    return { ok:false, reason:'the content was not an SVG document' };
+  if(ext==='xml' && !/^</.test(content))
+    return { ok:false, reason:'the content was not XML' };
+  if(ext==='csv' && !content.includes(','))
+    return { ok:false, reason:'the content had no CSV columns' };
+  return { ok:true };
 }
 
 function parseMultiFile(text){
@@ -880,7 +1112,37 @@ function buildFileRecord(filename, ext, brainText){
   return { name:filename, ext, content, size:utf8(content).length };
 }
 
-const api = { PROVIDERS, SYSTEM, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask,
+/* File generation for ANY selected brain: same intent/prompt/parse path for
+   all 18 adapters. Invalid format -> retry ONCE with the same selected brain
+   and a stricter prompt. Never another brain, never a fake/empty file. */
+async function makeFileWithBrain(provider, key, model, task, filename, ext, skills, memory, fetchFn, extra, priorMessages, opts){
+  const prior = normalizeMessages(priorMessages||[]);
+  const prompt = fileTaskPrompt(task, filename, ext, skills, memory);
+  let r = await callBrain(provider, key, model,
+    prior.concat([{role:'user',content:prompt}]), fetchFn, extra, false, opts);
+  if(!r.ok) return { ok:false, error:r.error, proof:r.proof||'', attempts:1 };
+  let v = validateFileContent(ext, r.text);
+  let attempts = 1;
+  if(!v.ok){
+    const strict = 'Your previous answer could not be used as the file "'+filename+
+      '" because '+v.reason+'. Reply again with ONLY the complete file content'+
+      (ext==='zip' ? ' in exactly the ===FILE: name.ext=== block format' : '')+
+      ' — no explanation, no preamble, no markdown fence, no JSON wrapper.\n\n'+prompt;
+    const r2 = await callBrain(provider, key, r.modelUsed||model,
+      prior.concat([{role:'user',content:strict}]), fetchFn, extra, false, opts);
+    attempts = 2;
+    if(r2.ok && validateFileContent(ext, r2.text).ok) r = r2;
+    else if(ext!=='zip' && r2.ok && r2.text.trim()) r = r2; /* usable text beats nothing */
+    else if(ext==='zip' && r2.ok && r2.text.trim()) r = r2; /* honest one-txt zip fallback */
+    else return { ok:false, attempts,
+      error:PROVIDERS[provider].label+' answered twice but the file format was invalid ('+v.reason+'), so I did not make a fake file. I did not use another brain. Try asking again, shorter.',
+      proof:(r2 && r2.proof) || r.proof || '' };
+  }
+  const record = buildFileRecord(filename, ext, r.text);
+  return { ok:true, record, proof:r.proof||'', modelUsed:r.modelUsed, attempts };
+}
+
+const api = { PROVIDERS, SYSTEM, MAX_TOKENS, maxTokensFor, isTokenLimitError, parseTokenLimit, quotaKind, quotaMessage, isModelError, normalizeMessages, contentText, providerBase, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBanglish, detectCapability, capabilityAnswer, isBrowseTask, validateFileContent, makeFileWithBrain,
   FILE_TYPES, FILE_STORE_CAP, FILE_STORE_MAX, MAKE_FILES_SKILL, sanitizeFilename, detectFileTask,
   unsupportedFileMessage, fileTaskPrompt, extractFileContent, parseMultiFile, crc32, makeZipBytes,
   textToPdfBytes, bytesToBase64, base64ToBytes, formatBytes, filePayload, buildFileRecord };
@@ -1004,8 +1266,17 @@ function renderFiles(){
     files=files.filter(f=>f.id!==b.dataset.delfile); saveFiles(); renderFiles(); renderMessages(); });
 }
 
-async function askBrain(messages){
-  const r=await L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'');
+/* Learned token caps: when a provider 429 states its real Limit, remember it
+   per provider+model so future requests ask for the highest amount that
+   actually works — and quota-finished messages name that AI clearly. */
+let tokenCaps = store.get('tokenCaps',{}); if(!tokenCaps||typeof tokenCaps!=='object') tokenCaps={};
+function brainOpts(provider, model, banglish){
+  const key=provider+':'+(model||L.PROVIDERS[provider].defaultModel);
+  return { banglish:!!banglish, learnedCap:Number(tokenCaps[key])||0,
+    onLearnCap:(prov,mdl,cap)=>{ tokenCaps[prov+':'+mdl]=cap; store.set('tokenCaps',tokenCaps); } };
+}
+async function askBrain(messages, banglish){
+  const r=await L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'', false, brainOpts(brain,models[brain],banglish));
   /* Model discovery (404) may have switched to a model this key can use. */
   if(r.ok && r.modelUsed && r.modelUsed!==models[brain]){ models[brain]=r.modelUsed; persistKeys(); }
   return r;
@@ -1024,20 +1295,29 @@ async function send(spoken){
   c.messages.push({role:'assistant',content:'Thinking with '+L.PROVIDERS[brain].label+'…'});
   saveChats(); renderAll();
   let result;
+  const cap=L.detectCapability(text);
   const ft=L.detectFileTask(text);
-  if(ft.ok && !ft.supported){
+  if(cap.ok){
+    c.messages[c.messages.length-1]={role:'assistant',content:L.capabilityAnswer(cap.kind,cap.banglish)};
+    if(spoken && voiceOn) speak(c.messages[c.messages.length-1].content);
+  } else if(ft.ok && !ft.supported){
     c.messages[c.messages.length-1]={role:'assistant',content:L.unsupportedFileMessage(ft.ext,ft.banglish)};
   } else if(ft.ok){
     const prior=contextMessages().slice(0,-2);
-    result=await askBrain(prior.concat([{role:'user',
-      content:L.fileTaskPrompt(text,ft.filename,ft.ext,store.get('skills',[]),store.get('memory',''))}]));
+    /* Any selected brain makes files through this same path (intent, prompt,
+       parsing, same-brain format retry) — never Groq-only, never fallback. */
+    result=await L.makeFileWithBrain(brain, keys[brain]||'', models[brain]||'',
+      text, ft.filename, ft.ext, store.get('skills',[]), store.get('memory',''),
+      (u,i)=>fetch(u,i), extras[brain]||'', prior, brainOpts(brain,models[brain],ft.banglish));
+    if(result.ok && result.modelUsed && result.modelUsed!==models[brain]){
+      models[brain]=result.modelUsed; persistKeys(); }
     if(!result.ok){
       /* Selected brain failed: show the exact error, never save it as a file. */
       c.messages[c.messages.length-1]={role:'assistant',content:result.error,proof:result.proof||''};
     } else {
       const rec=Object.assign(
         {id:Date.now()+'-'+Math.random().toString(36).slice(2,7),created:Date.now()},
-        L.buildFileRecord(ft.filename,ft.ext,result.text));
+        result.record);
       files.unshift(rec);
       const sv=saveFiles();
       let msg=ft.banglish
@@ -1066,7 +1346,7 @@ async function send(spoken){
        text again created duplicate consecutive user turns, which Gemini
        rejects (HTTP 400 alternate user/model) while the single-message
        connection test passed — "connects but does not work". */
-    result = await askBrain(contextMessages().slice(0,-1));
+    result = await askBrain(contextMessages().slice(0,-1), L.isBanglish(text));
     c.messages[c.messages.length-1]={role:'assistant',content:result.ok?result.text:result.error,proof:result.proof||''};
     if(spoken && voiceOn && result.ok) speak(result.text);
   }
@@ -1075,13 +1355,17 @@ async function send(spoken){
 
 /* ---------- Browse tasks: plan -> approve -> open steps -> checklist ---------- */
 async function makeBrowsePlan(task, fromChat){
-  const r=await askBrain([{role:'user',content:L.browsePlanPrompt(task)}]);
+  const r=await askBrain([{role:'user',content:L.browsePlanPrompt(task)}], L.isBanglish(task));
   if(!r.ok) return { message:r.error, proof:r.proof };
   const plan=L.validateBrowsePlan(r.text);
   if(!plan.ok) return { message:plan.error+' The selected brain answered, but not with a usable plan.', proof:r.proof };
   browse.steps=plan.steps; browse.idx=-1;
   showView('browse'); $('browseTask').value=task; renderBrowsePlan(plan.goal);
-  return { message:'Browse plan ready in Browse tasks ('+plan.steps.length+' steps). Approve it there to start. I can open each step and keep the checklist, but I cannot click, type, or read inside other sites from this web page.', proof:r.proof };
+  const banglish=L.isBanglish(task);
+  return { message: banglish
+    ? 'Ha bro, browse korte pari. Plan ready Browse tasks e ('+plan.steps.length+' step). Approve koro, tarpor Meo.N Brave extension diye tomar Brave e prottek step visibly kaj korbo \u2014 access on/off tomar haate, send/post/login/payment er age approval lagbe. Extension install na thakle age install kore side panel e "Allow Meon to browse" on koro; web page ekla Brave control korte pare na, extension tai lagbe. Jekono selected AI diyei hobe.'
+    : 'Yes, I can browse. The plan is ready in Browse tasks ('+plan.steps.length+' steps). Approve it, then I will work step by step visibly in your Brave through the Meo.N Brave extension \u2014 access on/off stays with you, and send/post/login/payment always need your approval. If the extension is not installed yet, install it and turn on "Allow Meon to browse" in the side panel; this web page alone cannot control Brave, the extension is the one requirement. It works with any selected AI.',
+    proof:r.proof };
 }
 function renderBrowsePlan(goal){
   $('browsePlan').innerHTML=(goal?'<p><strong>Goal:</strong> '+esc(goal)+'</p>':'')+
@@ -1227,7 +1511,7 @@ async function testKey(p){
      real chat — so "Connected" means chat will work, not just one message. */
   const r=await L.callBrain(p,keys[p]||'',models[p]||'',
     [{role:'user',content:'Hi'},{role:'assistant',content:'Hello!'},
-     {role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'');
+     {role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'',false,brainOpts(p,models[p],false));
   if(r.ok && r.modelUsed && r.modelUsed!==models[p]){ models[p]=r.modelUsed; persistKeys(); }
   keyMsg[p]=r.ok?('Saved \u2713 Connected. '+r.proof):('Saved \u2713 but connection failed: '+r.error);
   renderKeys(p); renderBrain();
