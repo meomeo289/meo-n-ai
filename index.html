@@ -197,6 +197,19 @@ input[type=range]{accent-color:var(--clay)}
 .key-row summary::after{content:'▾';float:right;color:var(--muted)}
 .key-row[open] summary::after{content:'▴'}
 
+/* ---------- Files ---------- */
+.file-card{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--border);
+  border-radius:16px;padding:14px 16px;margin-top:12px;white-space:normal;box-shadow:var(--shadow)}
+.file-card .grow,.file-row .grow{flex:1;min-width:0;word-break:break-word}
+.file-meta{display:block;font-size:13px;margin-top:2px}
+.file-icon{background:var(--sand);border:1px solid var(--border);color:var(--clay-dark);
+  font-weight:700;font-size:12px;border-radius:10px;padding:10px 8px;min-width:52px;
+  text-align:center;flex:0 0 auto}
+.file-row{align-items:center}
+.skill-builtin .muted{margin-top:6px;line-height:1.6}
+#filesNote:empty{display:none}
+@media(max-width:820px){.file-card{flex-wrap:wrap}.file-row{flex-wrap:wrap}}
+
 </style>
 </head>
 <body>
@@ -214,6 +227,7 @@ input[type=range]{accent-color:var(--clay)}
       <button data-view="chat" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z"/></svg><span>Chat</span></button>
       <button data-view="browse" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z"/></svg><span>Browse tasks</span></button>
       <button data-view="memory" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a5 5 0 0 1 5 5c0 2-1 3.2-1 5H8c0-1.8-1-3-1-5a5 5 0 0 1 5-5Z"/><path d="M9 17h6M10 21h4"/></svg><span>Memory</span></button>
+      <button data-view="files" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8A2 2 0 0 1 21 9.5v8A2 2 0 0 1 19 19.5H5A2 2 0 0 1 3 17.5Z"/></svg><span>Files</span></button>
       <button data-view="skills" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3Z"/><path d="M19 16.5l.8 2.2 2.2.8-2.2.8L19 22.5l-.8-2.2-2.2-.8 2.2-.8L19 16.5Z"/></svg><span>Skills</span></button>
       <button data-view="shield" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V6l7-3Z"/><path d="M9 12l2 2 4-4.5"/></svg><span>Cyber Shield</span></button>
       <button data-view="settings" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg><span>Settings</span></button>
@@ -280,8 +294,15 @@ input[type=range]{accent-color:var(--clay)}
       <div class="row"><button id="memorySave" class="primary-btn">Save memory</button><span id="memorySaved" class="muted"></span></div>
     </section>
 
+    <section id="view-files" class="view page">
+      <h2>Files</h2>
+      <p class="muted">Files Meon made for you, saved only in this browser — download them to keep them. Ask in chat in Bangla, Banglish, or English: “ekta C file banao”, “make a notes.txt”, “zip file banao code gulo diye”. Meon can make txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, and simple text PDF. The selected brain writes the content; the file system creates and downloads the actual file.</p>
+      <p class="muted" id="filesNote"></p>
+      <div id="fileList"></div>
+    </section>
+
     <section id="view-skills" class="view page">
-      <h2>Skills</h2><p class="muted">Upload a skill text file to teach Meon. Stored only in this browser.</p>
+      <h2>Skills</h2><p class="muted">Upload a skill text file to teach Meon. Stored only in this browser. Active skills shape Meon's answers and the format, structure, and style of files it makes. A skill is instructions only — the file system in the app creates and downloads the actual file.</p>
       <input id="skillFile" type="file" accept=".txt,.md">
       <div id="skillList"></div>
     </section>
@@ -339,7 +360,8 @@ const SYSTEM = [
   'Reply in the language the user used (Bangla, Banglish, or English). Be direct, organised, no filler, no repetition.',
   'Never claim you opened, clicked, typed, sent, or read something on another website unless a tool result proves it.',
   'A web page cannot control other sites. For browse tasks, give a clear step plan and mark steps that need the user (login, payment, send, delete).',
-  'Never ask for API keys or passwords in chat.'
+  'Never ask for API keys or passwords in chat.',
+  'You can make real downloadable files when asked (txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, pdf); the app creates and downloads the file from the content you write.'
 ].join(' ');
 
 function correctTranscript(t){
@@ -513,7 +535,282 @@ function isBrowseTask(text){
          /\b(browse|open|go to|search|website|site|\.com|\.bd|youtube|facebook|messenger|brave)\b/i.test(text||'');
 }
 
-const api = { PROVIDERS, SYSTEM, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask };
+/* ---------- File making: selected brain writes content, app creates the file ---------- */
+const FILE_TYPES = {
+  txt:{label:'Text',mime:'text/plain;charset=utf-8',def:'notes.txt'},
+  md:{label:'Markdown',mime:'text/markdown;charset=utf-8',def:'notes.md'},
+  html:{label:'HTML page',mime:'text/html;charset=utf-8',def:'index.html'},
+  css:{label:'CSS',mime:'text/css;charset=utf-8',def:'style.css'},
+  js:{label:'JavaScript',mime:'text/javascript;charset=utf-8',def:'script.js'},
+  c:{label:'C code',mime:'text/x-c;charset=utf-8',def:'main.c'},
+  cpp:{label:'C++ code',mime:'text/x-c++src;charset=utf-8',def:'main.cpp'},
+  py:{label:'Python code',mime:'text/x-python;charset=utf-8',def:'main.py'},
+  java:{label:'Java code',mime:'text/x-java-source;charset=utf-8',def:'Main.java'},
+  json:{label:'JSON',mime:'application/json;charset=utf-8',def:'data.json'},
+  csv:{label:'CSV spreadsheet',mime:'text/csv;charset=utf-8',def:'data.csv'},
+  xml:{label:'XML',mime:'application/xml;charset=utf-8',def:'data.xml'},
+  svg:{label:'SVG image',mime:'image/svg+xml;charset=utf-8',def:'image.svg'},
+  zip:{label:'ZIP archive',mime:'application/zip',def:'meon-files.zip'},
+  pdf:{label:'PDF document',mime:'application/pdf',def:'document.pdf'},
+};
+const FILE_EXT_ALIAS = { htm:'html', markdown:'md', text:'txt', javascript:'js', python:'py', 'c++':'cpp' };
+const UNSUPPORTED_EXTS = ['docx','doc','xlsx','xls','pptx','ppt','odt','png','jpg','jpeg','gif','webp','mp3','mp4','wav','exe','apk','rar','7z','epub','psd','ai','mov','avi'];
+const FILE_STORE_CAP = 2000000; /* chars of stored content (text/base64) kept in localStorage */
+const FILE_STORE_MAX = 30;
+
+function sanitizeFilename(name, ext){
+  ext = FILE_EXT_ALIAS[String(ext||'').toLowerCase()] || String(ext||'txt').toLowerCase();
+  if(!FILE_TYPES[ext]) ext='txt';
+  let base = String(name||'').split(/[\\/]/).pop() || '';
+  base = base.replace(/\.[A-Za-z0-9+]{1,10}$/,'');
+  base = base.replace(/[<>:"|?*\u0000-\u001f]/g,'-').replace(/\s+/g,'-')
+             .replace(/-+/g,'-').replace(/^[.\-]+|[.\-]+$/g,'').slice(0,60).replace(/[.\-]+$/,'');
+  if(!base) base = FILE_TYPES[ext].def.replace(/\.[^.]+$/,'');
+  return base+'.'+ext;
+}
+
+function detectFileTask(text){
+  const t = String(text||''); const low = ' '+t.toLowerCase()+' ';
+  const hasVerb = /\b(make|create|generate|write|build|prepare|banao|baniye|banaw|bana|banai|deo|dao|daw)\b/.test(low) ||
+                  /বানাও|বানিয়ে|বানিয়ে|তৈরি|দাও/.test(t);
+  const hasFileWord = /\b(file|fail)\b/.test(low) || /ফাইল/.test(t);
+  const explicit = t.match(/([A-Za-z0-9][A-Za-z0-9._-]*)\.([A-Za-z0-9+]{1,10})\b/);
+  const banglish = /\b(banao|baniye|deo|dao|ekta|amar|jonno|koro|file banao)\b/.test(low) || /[\u0980-\u09FF]/.test(t);
+  if(explicit){
+    const rawExt = explicit[2].toLowerCase();
+    const ext = FILE_EXT_ALIAS[rawExt] || rawExt;
+    if(hasVerb){
+      if(FILE_TYPES[ext]) return { ok:true, supported:true, ext, filename:sanitizeFilename(explicit[1],ext), banglish };
+      if(UNSUPPORTED_EXTS.includes(rawExt)) return { ok:true, supported:false, ext:rawExt, banglish };
+    }
+  }
+  if(!hasVerb) return { ok:false };
+  // Unsupported kinds asked by name (word/excel/image file…)
+  const unsup = [
+    [/\b(word|docx?)\s+(file|fail|document)\b/, 'docx'],
+    [/\b(excel|xlsx?)\s+(file|fail|sheet)\b/, 'xlsx'],
+    [/\b(powerpoint|pptx?|presentation)\s+(file|fail)\b/, 'pptx'],
+    [/\b(png|jpe?g|image|photo|picture)\s+(file|fail)\b/, 'png'],
+    [/\b(apk|exe|mp3|mp4)\b/, 'apk'],
+  ];
+  for(const [re,ext] of unsup) if(re.test(low)) return { ok:true, supported:false, ext, banglish };
+  const typeWords = [
+    [/\bhtml\b/,'html'],[/\bcss\b/,'css'],[/\b(javascript|js)\s+(file|fail|code)\b/,'js'],
+    [/\bc\+\+\b|\bcpp\b/,'cpp'],[/\bc\s+(file|fail|code|program)\b/,'c'],
+    [/\b(python|py)\s+(file|fail|code|script|program)\b/,'py'],[/\bjava\s+(file|fail|code|program)\b/,'java'],
+    [/\bjson\b/,'json'],[/\bcsv\b/,'csv'],[/\bxml\b/,'xml'],[/\bsvg\b/,'svg'],
+    [/\bzip\b/,'zip'],[/\bpdf\b/,'pdf'],[/\bmarkdown\b|\bmd\s+(file|fail)\b/,'md'],
+    [/\b(text|txt)\s+(file|fail)\b/,'txt'],
+  ];
+  let found=null, foundAt=1e9;
+  for(const [re,ext] of typeWords){ const m=low.match(re); if(m && m.index<foundAt){ found=ext; foundAt=m.index; } }
+  if(found && (hasFileWord || /\b(banao|baniye|make|create|generate)\b/.test(low) || /বানাও|বানিয়ে/.test(t))){
+    // Named like "calculator.html" handled above; "named X" / "nam hobe X" picks the name.
+    const named = t.match(/\b(?:named|name|nam|naam)\s*(?:hobe|hbe|is|:)?\s*([A-Za-z0-9][A-Za-z0-9_-]*)/i);
+    return { ok:true, supported:true, ext:found,
+             filename:sanitizeFilename(named?named[1]:FILE_TYPES[found].def, found), banglish };
+  }
+  if(hasFileWord) return { ok:true, supported:true, ext:'txt', filename:'notes.txt', banglish };
+  return { ok:false };
+}
+
+function unsupportedFileMessage(ext, banglish){
+  const alt = 'txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip, pdf';
+  return banglish
+    ? 'Sorry bro, .'+ext+' file ekhono banate pari na — fake file dibo na. Ami banate pari: '+alt+'. Er moddhe ekta bolo, ekhoni baniye dicchi.'
+    : 'I cannot make .'+ext+' files yet, and I will not fake one. I can make: '+alt+'. Ask for one of those and I will create it.';
+}
+
+const MAKE_FILES_SKILL = {
+  name:'Make files (built-in)',
+  text:'Meon can create real downloadable files: txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg, zip (several text/code files together), and simple text PDF. '+
+       'Ask in Bangla, Banglish, or English — for example "ekta C file banao calculator er", "make a notes.txt about photosynthesis", "html file baniye deo ekta simple page", or "zip file banao code gulo diye". '+
+       'The selected brain writes the content; the file system in the app creates and downloads the actual file. '+
+       'A skill is instructions only: an uploaded skill controls the format, structure, and style of the file Meon makes, but the skill itself does not create the file — the file system does. '+
+       'Files Meon made are listed in Files, where you can download them again or delete them. '+
+       'Not supported yet: docx, xlsx, pptx, png/jpg images, mp3/mp4, apk/exe — Meon will say so honestly and offer a supported type instead.'
+};
+
+function fileTaskPrompt(task, filename, ext, skills, memory){
+  const type = FILE_TYPES[ext];
+  let p = 'FILE TASK. Create the complete content for a downloadable file named "'+filename+'" ('+type.label+').\n'+
+    'User request: '+task+'\n';
+  if(ext==='zip'){
+    p += 'Reply with one or more files in EXACTLY this format and nothing else:\n'+
+         '===FILE: name.ext===\n<full file content>\n===FILE: name2.ext===\n<full file content>\n'+
+         'Use only these inner types: txt, md, html, css, js, c, cpp, py, java, json, csv, xml, svg. No explanation before or after.\n';
+  } else if(ext==='pdf'){
+    p += 'Reply with ONLY the document text, plain lines, no markdown symbols, no code fence, no explanation. Short lines are fine; the app lays it out as a PDF.\n';
+  } else {
+    p += 'Reply with ONLY the full file content. No explanation, no preamble, no markdown code fence around it.\n';
+    if(ext==='java') p += 'The public class name must match the file name "'+filename.replace(/\.java$/,'')+'".\n';
+    if(ext==='html') p += 'Make one complete self-contained HTML file with inline CSS/JS, no external files.\n';
+    if(ext==='json') p += 'The content must be valid JSON only.\n';
+    if(ext==='svg') p += 'The content must be one complete valid SVG document only.\n';
+  }
+  const active = (skills||[]).filter(s=>s && s.text);
+  if(active.length){
+    p += '\nFollow these skill instructions for the format, structure, and style of this file '+
+         '(skills are instructions; the app file system creates the actual file):\n'+
+         active.map(s=>'['+s.name+']\n'+String(s.text).slice(0,3000)).join('\n\n')+'\n';
+  }
+  if(memory) p += '\nMemory about the user: '+String(memory).slice(0,1000)+'\n';
+  return p;
+}
+
+function extractFileContent(text, ext){
+  let s = String(text||'').trim();
+  const fence = s.match(/^```[A-Za-z0-9+-]*\n([\s\S]*?)\n?```$/);
+  if(fence) return fence[1].replace(/\s+$/,'')+'\n';
+  if(ext!=='md' && ext!=='txt'){
+    const blocks = [...s.matchAll(/```[A-Za-z0-9+-]*\n([\s\S]*?)\n?```/g)];
+    if(blocks.length===1 && s.replace(blocks[0][0],'').trim().length<400)
+      return blocks[0][1].replace(/\s+$/,'')+'\n';
+  }
+  return s+'\n';
+}
+
+function parseMultiFile(text){
+  const parts = String(text||'').split(/^===FILE:\s*(.+?)\s*===\s*$/m);
+  const entries=[];
+  for(let i=1;i<parts.length;i+=2){
+    const rawName=parts[i].trim();
+    const m=rawName.match(/\.([A-Za-z0-9+]{1,10})$/);
+    const ext=m?(FILE_EXT_ALIAS[m[1].toLowerCase()]||m[1].toLowerCase()):'txt';
+    if(!FILE_TYPES[ext] || ext==='zip' || ext==='pdf') continue;
+    const content=extractFileContent(parts[i+1]||'',ext);
+    if(content.trim()) entries.push({ name:sanitizeFilename(rawName,ext), content });
+    if(entries.length>=20) break;
+  }
+  return entries;
+}
+
+const CRC_TABLE = (()=>{ const t=[]; for(let n=0;n<256;n++){ let c=n;
+  for(let k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c>>>0; } return t; })();
+function crc32(bytes){ let c=0xFFFFFFFF;
+  for(let i=0;i<bytes.length;i++) c=CRC_TABLE[(c^bytes[i])&0xFF]^(c>>>8);
+  return (c^0xFFFFFFFF)>>>0; }
+function utf8(s){ return new TextEncoder().encode(String(s)); }
+
+function makeZipBytes(entries){
+  const chunks=[]; const central=[]; let offset=0;
+  const now=new Date();
+  const dosTime=((now.getHours()&31)<<11)|((now.getMinutes()&63)<<5)|((Math.floor(now.getSeconds()/2))&31);
+  const dosDate=(((Math.max(1980,now.getFullYear())-1980)&127)<<9)|(((now.getMonth()+1)&15)<<5)|(now.getDate()&31);
+  for(const e of entries){
+    const name=utf8(e.name), data=typeof e.content==='string'?utf8(e.content):e.content;
+    const crc=crc32(data);
+    const local=new DataView(new ArrayBuffer(30));
+    local.setUint32(0,0x04034b50,true); local.setUint16(4,20,true);
+    local.setUint16(6,0x0800,true); /* UTF-8 names */ local.setUint16(8,0,true); /* store */
+    local.setUint16(10,dosTime,true); local.setUint16(12,dosDate,true);
+    local.setUint32(14,crc,true); local.setUint32(18,data.length,true); local.setUint32(22,data.length,true);
+    local.setUint16(26,name.length,true); local.setUint16(28,0,true);
+    chunks.push(new Uint8Array(local.buffer),name,data);
+    const cen=new DataView(new ArrayBuffer(46));
+    cen.setUint32(0,0x02014b50,true); cen.setUint16(4,20,true); cen.setUint16(6,20,true);
+    cen.setUint16(8,0x0800,true); cen.setUint16(10,0,true);
+    cen.setUint16(12,dosTime,true); cen.setUint16(14,dosDate,true);
+    cen.setUint32(16,crc,true); cen.setUint32(20,data.length,true); cen.setUint32(24,data.length,true);
+    cen.setUint16(28,name.length,true); cen.setUint32(42,offset,true);
+    central.push(new Uint8Array(cen.buffer),name);
+    offset+=30+name.length+data.length;
+  }
+  const cenSize=central.reduce((a,c)=>a+c.length,0);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);
+  end.setUint16(8,entries.length,true); end.setUint16(10,entries.length,true);
+  end.setUint32(12,cenSize,true); end.setUint32(16,offset,true);
+  const all=chunks.concat(central,[new Uint8Array(end.buffer)]);
+  const out=new Uint8Array(all.reduce((a,c)=>a+c.length,0));
+  let pos=0; for(const c of all){ out.set(c,pos); pos+=c.length; }
+  return out;
+}
+
+function textToPdfBytes(text, title){
+  const clean = String(text||'').replace(/\r/g,'')
+    .replace(/[^\x09\x0A\x20-\x7E\xA0-\xFF]/g,'?');
+  const lines=[];
+  for(const raw of clean.split('\n')){
+    let line=raw.replace(/\t/g,'    ');
+    if(!line.length){ lines.push(''); continue; }
+    while(line.length>92){ let cut=line.lastIndexOf(' ',92); if(cut<40) cut=92;
+      lines.push(line.slice(0,cut)); line=line.slice(cut).replace(/^ /,''); }
+    lines.push(line);
+  }
+  const perPage=46, pages=[];
+  for(let i=0;i<lines.length;i+=perPage) pages.push(lines.slice(i,i+perPage));
+  if(!pages.length) pages.push(['']);
+  const escPdf=s=>s.replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+  const objects=[];
+  const pageIds=pages.map((_,i)=>4+i*2), contentIds=pages.map((_,i)=>5+i*2);
+  objects[1]='<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2]='<< /Type /Pages /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')+'] /Count '+pages.length+' >>';
+  objects[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  pages.forEach((page,i)=>{
+    objects[pageIds[i]]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] '+
+      '/Resources << /Font << /F1 3 0 R >> >> /Contents '+contentIds[i]+' 0 R >>';
+    const stream='BT /F1 11 Tf 48 794 Td 15 TL '+
+      page.map(l=>'('+escPdf(l)+') Tj T*').join(' ')+' ET';
+    objects[contentIds[i]]='<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream';
+  });
+  let pdf='%PDF-1.4\n'; const offsets=[0];
+  const maxId=3+pages.length*2;
+  for(let id=1;id<=maxId;id++){ offsets[id]=pdf.length;
+    pdf+=id+' 0 obj\n'+objects[id]+'\nendobj\n'; }
+  const xrefAt=pdf.length;
+  pdf+='xref\n0 '+(maxId+1)+'\n0000000000 65535 f \n';
+  for(let id=1;id<=maxId;id++) pdf+=String(offsets[id]).padStart(10,'0')+' 00000 n \n';
+  pdf+='trailer\n<< /Size '+(maxId+1)+' /Root 1 0 R >>\nstartxref\n'+xrefAt+'\n%%EOF\n';
+  return utf8(pdf);
+}
+
+function bytesToBase64(bytes){
+  if(typeof Buffer!=='undefined') return Buffer.from(bytes).toString('base64');
+  let s=''; for(let i=0;i<bytes.length;i+=0x8000)
+    s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(s);
+}
+function base64ToBytes(b64){
+  if(typeof Buffer!=='undefined') return new Uint8Array(Buffer.from(String(b64||''),'base64'));
+  const s=atob(String(b64||'')); const out=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++) out[i]=s.charCodeAt(i);
+  return out;
+}
+function formatBytes(n){
+  n=Number(n)||0;
+  if(n<1024) return n+' B';
+  if(n<1024*1024) return (n/1024).toFixed(1).replace(/\.0$/,'')+' KB';
+  return (n/(1024*1024)).toFixed(2).replace(/\.?0+$/,'')+' MB';
+}
+/* Record: {name,ext,content} for text, {name,ext,base64} for zip/pdf. */
+function filePayload(record){
+  const bytes = record.base64 ? base64ToBytes(record.base64) : utf8(record.content||'');
+  return { name:record.name, mime:(FILE_TYPES[record.ext]||FILE_TYPES.txt).mime,
+           bytes, size:bytes.length };
+}
+function buildFileRecord(filename, ext, brainText){
+  if(ext==='zip'){
+    let entries=parseMultiFile(brainText);
+    if(!entries.length) entries=[{name:'meon.txt',content:extractFileContent(brainText,'txt')}];
+    const bytes=makeZipBytes(entries);
+    return { name:filename, ext, base64:bytesToBase64(bytes), size:bytes.length,
+             inner:entries.map(e=>e.name) };
+  }
+  if(ext==='pdf'){
+    const content=extractFileContent(brainText,'txt');
+    const bytes=textToPdfBytes(content,filename);
+    const nonLatin=/[^\x09\x0A\x20-\x7E\xA0-\xFF]/.test(content);
+    return { name:filename, ext, base64:bytesToBase64(bytes), size:bytes.length, nonLatin };
+  }
+  const content=extractFileContent(brainText,ext);
+  return { name:filename, ext, content, size:utf8(content).length };
+}
+
+const api = { PROVIDERS, SYSTEM, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask,
+  FILE_TYPES, FILE_STORE_CAP, FILE_STORE_MAX, MAKE_FILES_SKILL, sanitizeFilename, detectFileTask,
+  unsupportedFileMessage, fileTaskPrompt, extractFileContent, parseMultiFile, crc32, makeZipBytes,
+  textToPdfBytes, bytesToBase64, base64ToBytes, formatBytes, filePayload, buildFileRecord };
 if(typeof module!=='undefined' && module.exports) module.exports = api;
 if(typeof window!=='undefined') window.MeonLogic = api;
 
@@ -531,6 +828,7 @@ let keys = store.get('keys',{}), models = store.get('models',{}), extras = store
 if(!L.PROVIDERS[brain]) brain='groq';
 let chats = store.get('chats',[]), currentId = store.get('currentId',null);
 let attachments = [], replyTo = null, voiceOn = store.get('voiceOn',true);
+let files = store.get('files',[]); if(!Array.isArray(files)) files=[];
 let browse = { steps:[], idx:-1, timer:null, started:0 };
 
 function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -549,6 +847,7 @@ function renderMessages(){
     box.innerHTML='<div class="empty"><span class="cat-hero"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#D97757"/><path d="M14.5 19 11.8 7.6c-.2-1 .8-1.7 1.7-1.2L21 11.2M33.5 19l2.7-11.4c.2-1-.8-1.7-1.7-1.2L27 11.2" fill="#FAF3E7"/><path d="M15.2 15.8 14 10.4l4.4 2.8M32.8 15.8 34 10.4l-4.4 2.8" fill="#E8A58C"/><ellipse cx="24" cy="27.5" rx="13" ry="11" fill="#FAF3E7"/><path d="M17.4 26.6c.9-1.1 2.3-1.1 3.2 0M27.4 26.6c.9-1.1 2.3-1.1 3.2 0" fill="none" stroke="#2A2521" stroke-width="1.9" stroke-linecap="round"/><path d="M22.7 30.4h2.6L24 32.1z" fill="#C15F3C"/><path d="M24 32.1v1.1M24 33.2c-.8 1-2.2 1.1-3.1.3M24 33.2c.8 1 2.2 1.1 3.1.3" fill="none" stroke="#2A2521" stroke-width="1.4" stroke-linecap="round"/><path d="M8.6 29.4l5 .8M9.4 33.6l4.8-1M39.4 29.4l-5 .8M38.6 33.6l-4.8-1" stroke="#FAF3E7" stroke-width="1.6" stroke-linecap="round"/></svg></span>'+
       '<h1>'+greet+'</h1><p>How can Meon help you today? Type below, or tap the mic and speak.</p>'+
       '<div class="chips"><button class="chip" data-suggest="Write a short paragraph about ">Write something</button>'+
+      '<button class="chip" data-suggest="Make a notes.txt file about ">Make a file</button>'+
       '<button class="chip" data-view-go="browse">Browse a task</button>'+
       '<button class="chip" data-view-go="shield">Check a link</button>'+
       '<button class="chip" data-view-go="skills">Teach a skill</button></div></div>';
@@ -556,10 +855,19 @@ function renderMessages(){
     box.querySelectorAll('[data-view-go]').forEach(b=>b.onclick=()=>showView(b.dataset.viewGo));
     return;
   }
-  box.innerHTML=c.messages.map((m,i)=>
-    '<div class="msg '+(m.role==='user'?'user':'meon')+'">'+(m.role==='user'?'<div class="bubble">'+esc(m.content)+'</div>':'<div>'+esc(m.content)+'</div>')+
+  box.innerHTML=c.messages.map((m,i)=>{
+    let card='';
+    if(m.file){ const rec=files.find(f=>f.id===m.file.id);
+      card='<div class="file-card"><span class="file-icon">'+esc(m.file.ext.toUpperCase())+'</span>'+
+        '<span class="grow"><strong>'+esc(m.file.name)+'</strong>'+
+        '<span class="muted file-meta">'+esc((L.FILE_TYPES[m.file.ext]||{}).label||m.file.ext)+' \u00b7 '+L.formatBytes(m.file.size)+'</span></span>'+
+        (rec?'<button class="primary-btn" data-dlfile="'+rec.id+'">Download</button>'
+            :'<span class="muted">Deleted from Files</span>')+'</div>'; }
+    return '<div class="msg '+(m.role==='user'?'user':'meon')+'">'+(m.role==='user'?'<div class="bubble">'+esc(m.content)+'</div>':'<div>'+esc(m.content)+'</div>')+card+
     (m.proof?'<div class="proof">'+esc(m.proof)+'</div>':'')+
-    '<div class="msg-actions"><button data-copy="'+i+'">Copy</button><button data-reply="'+i+'">Reply</button></div></div>').join('');
+    '<div class="msg-actions"><button data-copy="'+i+'">Copy</button><button data-reply="'+i+'">Reply</button></div></div>'; }).join('');
+  box.querySelectorAll('[data-dlfile]').forEach(b=>b.onclick=()=>{
+    const rec=files.find(f=>f.id===b.dataset.dlfile); if(rec) downloadRecord(rec); });
   box.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(c.messages[+b.dataset.copy].content));
   box.querySelectorAll('[data-reply]').forEach(b=>b.onclick=()=>{ replyTo=c.messages[+b.dataset.reply].content;
     $('replyBar').hidden=false; $('replyBar').textContent='Replying to: '+replyTo.slice(0,120)+'  (tap to cancel)';
@@ -572,7 +880,7 @@ function renderBrain(){
   $('brainFoot').textContent='Brain: '+(L.PROVIDERS[brain].rank?L.PROVIDERS[brain].rank+'. ':'')+L.PROVIDERS[brain].label+(L.PROVIDERS[brain].needsKey?(keys[brain]?' · key saved':' · no key'):'');
   $('voiceToggle').classList.toggle('off',!voiceOn);
 }
-function renderAll(){ renderChatList(); renderMessages(); renderBrain(); }
+function renderAll(){ renderChatList(); renderMessages(); renderBrain(); renderFiles(); }
 
 function contextMessages(){
   const c=currentChat(); const msgs=c?c.messages.slice(-16).map(m=>({role:m.role,content:m.content})):[];
@@ -582,6 +890,40 @@ function contextMessages(){
   if(skills.length) extra+='\nSkills:\n'+skills.map(s=>'['+s.name+'] '+s.text.slice(0,3000)).join('\n');
   if(extra && msgs.length) msgs[msgs.length-1]={role:'user',content:msgs[msgs.length-1].content+extra};
   return msgs;
+}
+
+function filesStoredSize(list){ return list.reduce((a,f)=>a+((f.content||f.base64||'').length),0); }
+function saveFiles(){
+  let pruned=0;
+  while(files.length>1 && (files.length>L.FILE_STORE_MAX || filesStoredSize(files)>L.FILE_STORE_CAP)){
+    files.pop(); pruned++; }
+  if(filesStoredSize(files)>L.FILE_STORE_CAP) return { saved:false, pruned, tooBig:true };
+  return { saved:store.set('files',files), pruned };
+}
+function downloadRecord(rec){
+  const p=L.filePayload(rec);
+  const url=URL.createObjectURL(new Blob([p.bytes],{type:p.mime}));
+  const a=document.createElement('a'); a.href=url; a.download=p.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+function renderFiles(){
+  const box=$('fileList'); if(!box) return;
+  $('filesNote').textContent=files.length
+    ? files.length+' file(s) \u00b7 '+L.formatBytes(filesStoredSize(files))+' saved in this browser.'
+    : '';
+  box.innerHTML=files.map(f=>'<div class="step file-row"><span class="file-icon">'+esc(f.ext.toUpperCase())+'</span>'+
+    '<div class="grow"><strong>'+esc(f.name)+'</strong><div class="muted">'+
+    esc((L.FILE_TYPES[f.ext]||{}).label||f.ext)+' \u00b7 '+L.formatBytes(f.size)+' \u00b7 '+
+    esc(new Date(f.created).toLocaleString())+
+    (f.inner?'<br>Inside: '+esc(f.inner.join(', ')):'')+'</div></div>'+
+    '<button class="primary-btn" data-dlfile="'+f.id+'">Download</button>'+
+    '<button class="ghost-btn" data-delfile="'+f.id+'">Delete</button></div>').join('')
+    || '<p class="muted">No files yet. Ask Meon in chat: \u201cekta C file banao\u201d or \u201cmake a notes.txt\u201d.</p>';
+  box.querySelectorAll('[data-dlfile]').forEach(b=>b.onclick=()=>{
+    const rec=files.find(f=>f.id===b.dataset.dlfile); if(rec) downloadRecord(rec); });
+  box.querySelectorAll('[data-delfile]').forEach(b=>b.onclick=()=>{
+    files=files.filter(f=>f.id!==b.dataset.delfile); saveFiles(); renderFiles(); renderMessages(); });
 }
 
 async function askBrain(messages){
@@ -601,7 +943,40 @@ async function send(spoken){
   c.messages.push({role:'assistant',content:'Thinking with '+L.PROVIDERS[brain].label+'…'});
   saveChats(); renderAll();
   let result;
-  if(L.isBrowseTask(text)){
+  const ft=L.detectFileTask(text);
+  if(ft.ok && !ft.supported){
+    c.messages[c.messages.length-1]={role:'assistant',content:L.unsupportedFileMessage(ft.ext,ft.banglish)};
+  } else if(ft.ok){
+    const prior=contextMessages().slice(0,-2);
+    result=await askBrain(prior.concat([{role:'user',
+      content:L.fileTaskPrompt(text,ft.filename,ft.ext,store.get('skills',[]),store.get('memory',''))}]));
+    if(!result.ok){
+      /* Selected brain failed: show the exact error, never save it as a file. */
+      c.messages[c.messages.length-1]={role:'assistant',content:result.error,proof:result.proof||''};
+    } else {
+      const rec=Object.assign(
+        {id:Date.now()+'-'+Math.random().toString(36).slice(2,7),created:Date.now()},
+        L.buildFileRecord(ft.filename,ft.ext,result.text));
+      files.unshift(rec);
+      const sv=saveFiles();
+      let msg=ft.banglish
+        ? 'File ready bro: '+rec.name+' ('+L.formatBytes(rec.size)+'). Download button e click koro.'
+        : 'Your file is ready: '+rec.name+' ('+L.formatBytes(rec.size)+'). Tap Download to save it.';
+      if(rec.inner) msg+=(ft.banglish?' Vitore ache: ':' Inside: ')+rec.inner.join(', ')+'.';
+      if(rec.nonLatin) msg+=ft.banglish
+        ? ' Note: PDF font e Bangla lekha dekhabe na \u2014 Bangla lagle txt/md file banao.'
+        : ' Note: the PDF font cannot show Bangla text \u2014 ask for a txt/md file for Bangla.';
+      if(!sv.saved) msg+=ft.banglish
+        ? ' File ta ekhn-i download kore nao \u2014 browser storage full/blocked, tai Files list e save holo na.'
+        : ' Download it now \u2014 browser storage is full or blocked, so it could not be saved in Files.';
+      else if(sv.pruned) msg+=ft.banglish
+        ? ' (Files list full chilo, purano '+sv.pruned+' ta file shoriye dilam.)'
+        : ' (Files was full, so I removed '+sv.pruned+' oldest file(s).)';
+      c.messages[c.messages.length-1]={role:'assistant',content:msg,proof:result.proof||'',
+        file:{id:rec.id,name:rec.name,ext:rec.ext,size:rec.size}};
+      if(spoken && voiceOn) speak(msg);
+    }
+  } else if(L.isBrowseTask(text)){
     result = await makeBrowsePlan(text, true);
     c.messages[c.messages.length-1]={role:'assistant',content:result.message,proof:result.proof||''};
   } else {
@@ -793,7 +1168,14 @@ $('fileInput').onchange=async e=>{ for(const f of e.target.files){ attachments.p
 $('memoryText').value=store.get('memory','');
 $('memorySave').onclick=()=>{ store.set('memory',$('memoryText').value); $('memorySaved').textContent='Saved.'; };
 function renderSkills(){ const s=store.get('skills',[]);
-  $('skillList').innerHTML=s.map((x,i)=>'<div class="step"><div class="grow">'+esc(x.name)+'</div><button class="ghost-btn" data-delskill="'+i+'">Delete</button></div>').join('')||'<p class="muted">No skills yet.</p>';
+  $('skillList').innerHTML=
+    '<div class="step skill-builtin"><div class="grow"><strong>'+esc(L.MAKE_FILES_SKILL.name)+'</strong>'+
+    '<div class="muted">'+esc(L.MAKE_FILES_SKILL.text)+'</div></div></div>'+
+    (s.length?'<h3>Your skills (active)</h3>'+
+      s.map((x,i)=>'<div class="step"><div class="grow">'+esc(x.name)+
+        '<div class="muted">Active \u2014 shapes answers and the format of files Meon makes.</div></div>'+
+        '<button class="ghost-btn" data-delskill="'+i+'">Delete</button></div>').join('')
+      :'<p class="muted">No uploaded skills yet. Upload a skill text file above to teach Meon your format.</p>');
   document.querySelectorAll('[data-delskill]').forEach(b=>b.onclick=()=>{ const a=store.get('skills',[]); a.splice(+b.dataset.delskill,1); store.set('skills',a); renderSkills(); }); }
 $('skillFile').onchange=async e=>{ const f=e.target.files[0]; if(!f) return;
   const a=store.get('skills',[]); a.push({name:f.name,text:await f.text()}); store.set('skills',a); renderSkills(); };
