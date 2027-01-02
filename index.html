@@ -391,15 +391,41 @@ function guardSelected(provider, key, extra){
   return { ok:true };
 }
 
+function normalizeGeminiModel(model){
+  return String(model||'').trim().replace(/^(google\/|models\/)/i,'');
+}
+/* Gemini generateContent is strict: contents must start with user, strictly
+   alternate user/model, and end with user — otherwise HTTP 400
+   "Please ensure that multiturn requests alternate between user and model."
+   Chat history can contain duplicate/consecutive turns (and a leading
+   assistant turn after slicing), so merge same-role turns, drop system
+   (sent as systemInstruction), drop empties and leading/trailing model. */
+function geminiContents(messages){
+  const out=[];
+  for(const x of (messages||[])){
+    if(!x || x.role==='system') continue;
+    const text=String(x.content||'').trim();
+    if(!text) continue;
+    const role=x.role==='assistant'?'model':'user';
+    if(out.length && out[out.length-1].role===role)
+      out[out.length-1].parts[0].text+='\n\n'+text;
+    else out.push({role,parts:[{text}]});
+  }
+  while(out.length && out[0].role==='model') out.shift();
+  while(out.length && out[out.length-1].role==='model') out.pop();
+  return out;
+}
+
 function buildRequest(provider, key, model, messages, extra){
-  const m = (model && String(model).trim()) || PROVIDERS[provider].defaultModel;
+  let m = (model && String(model).trim()) || PROVIDERS[provider].defaultModel;
   const sys = [{role:'system',content:SYSTEM}];
   if(provider==='gemini'){
+    m = normalizeGeminiModel(m) || PROVIDERS.gemini.defaultModel;
     return { url:'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',
       init:{ method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':key},
         body:JSON.stringify({ systemInstruction:{parts:[{text:SYSTEM}]},
-          contents:messages.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),
-          generationConfig:{temperature:0.3} }) }, model:m };
+          contents:geminiContents(messages),
+          generationConfig:{temperature:0.3,maxOutputTokens:8192} }) }, model:m };
   }
   if(provider==='claude'){
     return { url:'https://api.anthropic.com/v1/messages',
@@ -429,10 +455,14 @@ function buildRequest(provider, key, model, messages, extra){
 
 function parseResponse(provider, status, data, requestedModel){
   const p = PROVIDERS[provider];
-  let text='', model=requestedModel, id='';
+  let text='', model=requestedModel, id='', finishReason='', blockReason='';
   if(provider==='gemini'){
     const c = data && data.candidates && data.candidates[0];
-    text = c && c.content && c.content.parts ? c.content.parts.map(x=>x.text||'').join('') : '';
+    /* Exclude thinking parts (thought:true) — only the visible answer counts. */
+    text = c && c.content && c.content.parts
+      ? c.content.parts.filter(x=>x && !x.thought).map(x=>x.text||'').join('') : '';
+    finishReason = (c && c.finishReason) || '';
+    blockReason = (data && data.promptFeedback && data.promptFeedback.blockReason) || '';
     model = (data && data.modelVersion) || requestedModel; id = (data && data.responseId) || '';
   } else if(provider==='claude'){
     text = data && data.content ? data.content.filter(x=>x.type==='text').map(x=>x.text).join('') : '';
@@ -445,18 +475,22 @@ function parseResponse(provider, status, data, requestedModel){
     model = (data && data.model) || requestedModel; id = (data && data.id) || '';
   }
   const proof = 'Proof: '+provider+' · '+(p.host==='custom'?'custom endpoint':p.host)+' · '+model+(id?' · id '+id:'')+' · HTTP '+status;
-  return { text:(text||'').trim(), model, id, proof };
+  return { text:(text||'').trim(), model, id, proof, finishReason, blockReason };
 }
 
 function providerError(provider, status, data){
   const p = PROVIDERS[provider];
-  let msg='';
-  if(data && typeof data==='object') msg = (data.error && (data.error.message||data.error.status)) || data.message || '';
+  let msg='', code='';
+  if(data && typeof data==='object'){
+    msg = (data.error && data.error.message) || data.message || '';
+    code = (data.error && data.error.status) || '';
+    if(!msg) msg = code;
+  }
   if(typeof data==='string') msg = data.slice(0,200);
-  return p.label+' failed (HTTP '+status+')'+(msg?': '+msg:'')+'. I did not use another brain.';
+  return p.label+' failed (HTTP '+status+(code&&msg!==code?' '+code:'')+')'+(msg?': '+msg:'')+'. I did not use another brain.';
 }
 
-async function callBrain(provider, key, model, messages, fetchFn, extra){
+async function callBrain(provider, key, model, messages, fetchFn, extra, _retried){
   const g = guardSelected(provider, key, extra);
   if(!g.ok) return { ok:false, error:g.error, proof:'' };
   key = cleanKey(key);
@@ -467,10 +501,38 @@ async function callBrain(provider, key, model, messages, fetchFn, extra){
   const raw = await res.text();
   let data; try { data = JSON.parse(raw); } catch(e){ data = raw; }
   if(!res.ok){
-    // Model gone / no access (e.g. Groq 404): ask the SAME provider which models
-    // this key can use, retry once with one of those. Never another brain.
+    // Model gone / no access (404): ask the SAME provider which models this
+    // key can use, retry ONCE with one of those. Never another brain.
     const base = PROVIDERS[provider].base || '';
-    if(res.status===404 && /\/chat\/completions$/.test(base) && key){
+    if(res.status===404 && key && !_retried && provider==='gemini'){
+      try{
+        const mr = await fetchFn('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+          { method:'GET', headers:{ 'x-goog-api-key':key } });
+        const mdata = JSON.parse(await mr.text());
+        const ids = ((mdata && mdata.models) || [])
+          .filter(x=>x && Array.isArray(x.supportedGenerationMethods) &&
+                       x.supportedGenerationMethods.includes('generateContent'))
+          .map(x=>normalizeGeminiModel(x.name)).filter(Boolean)
+          .filter(id=>id!==req.model &&
+            !/embed|image|tts|audio|live|video|veo|imagen|aqa|robotics|computer-use/i.test(id));
+        const score = id => {
+          const s=id.toLowerCase(); let n=50;
+          if(s==='gemini-2.5-flash') n=0;
+          else if(/flash/.test(s) && !/lite|preview|exp/.test(s)) n=10;
+          else if(/flash-lite/.test(s) && !/preview|exp/.test(s)) n=20;
+          else if(/pro/.test(s) && !/preview|exp/.test(s)) n=30;
+          else if(/flash/.test(s)) n=40;
+          return n;
+        };
+        ids.sort((a,b)=>score(a)-score(b));
+        if(mr.ok && ids.length){
+          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true);
+          if(retry.ok) retry.modelUsed = ids[0];
+          return retry;
+        }
+      }catch(e){ /* fall through to the exact provider error below */ }
+    }
+    if(res.status===404 && /\/chat\/completions$/.test(base) && key && !_retried){
       try{
         const mr = await fetchFn(base.replace(/\/chat\/completions$/,'/models'),
           { method:'GET', headers:{ Authorization:'Bearer '+key } });
@@ -481,7 +543,7 @@ async function callBrain(provider, key, model, messages, fetchFn, extra){
         ids.sort((a,b)=>{ const ia=pref.findIndex(x=>a.toLowerCase().includes(x)), ib=pref.findIndex(x=>b.toLowerCase().includes(x));
           return (ia<0?99:ia)-(ib<0?99:ib); });
         if(mr.ok && ids.length){
-          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra);
+          const retry = await callBrain(provider, key, ids[0], messages, fetchFn, extra, true);
           if(retry.ok) retry.modelUsed = ids[0];
           return retry;
         }
@@ -490,7 +552,18 @@ async function callBrain(provider, key, model, messages, fetchFn, extra){
     return { ok:false, error:providerError(provider, res.status, data), proof:'Proof: '+provider+' · '+PROVIDERS[provider].host+' · '+req.model+' · HTTP '+res.status };
   }
   const parsed = parseResponse(provider, res.status, data, req.model);
-  if(!parsed.text) return { ok:false, error:PROVIDERS[provider].label+' returned an empty answer. I did not use another brain.', proof:parsed.proof };
+  if(!parsed.text){
+    let why = PROVIDERS[provider].label+' returned an empty answer.';
+    if(parsed.blockReason)
+      why = PROVIDERS[provider].label+' blocked this prompt ('+parsed.blockReason+'), so there is no answer. Try rewording it.';
+    else if(parsed.finishReason==='SAFETY' || parsed.finishReason==='PROHIBITED_CONTENT' || parsed.finishReason==='BLOCKLIST')
+      why = PROVIDERS[provider].label+' stopped for safety ('+parsed.finishReason+'), so there is no answer. Try rewording it.';
+    else if(parsed.finishReason==='MAX_TOKENS')
+      why = PROVIDERS[provider].label+' hit its output limit before writing an answer (thinking used the budget). Ask again, shorter.';
+    else if(parsed.finishReason)
+      why = PROVIDERS[provider].label+' returned no answer (finishReason: '+parsed.finishReason+').';
+    return { ok:false, error:why+' I did not use another brain.', proof:parsed.proof };
+  }
   return { ok:true, text:parsed.text, proof:parsed.proof, modelUsed:req.model };
 }
 
@@ -807,7 +880,7 @@ function buildFileRecord(filename, ext, brainText){
   return { name:filename, ext, content, size:utf8(content).length };
 }
 
-const api = { PROVIDERS, SYSTEM, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask,
+const api = { PROVIDERS, SYSTEM, cleanKey, correctTranscript, guardSelected, buildRequest, parseResponse, providerError, callBrain, normalizeGeminiModel, geminiContents, validateBrowsePlan, browsePlanPrompt, pickFemaleVoice, isBrowseTask,
   FILE_TYPES, FILE_STORE_CAP, FILE_STORE_MAX, MAKE_FILES_SKILL, sanitizeFilename, detectFileTask,
   unsupportedFileMessage, fileTaskPrompt, extractFileContent, parseMultiFile, crc32, makeZipBytes,
   textToPdfBytes, bytesToBase64, base64ToBytes, formatBytes, filePayload, buildFileRecord };
@@ -888,7 +961,12 @@ function contextMessages(){
   let extra='';
   if(mem) extra+='\nMemory: '+mem;
   if(skills.length) extra+='\nSkills:\n'+skills.map(s=>'['+s.name+'] '+s.text.slice(0,3000)).join('\n');
-  if(extra && msgs.length) msgs[msgs.length-1]={role:'user',content:msgs[msgs.length-1].content+extra};
+  if(extra && msgs.length){
+    /* Attach to the last USER turn, not the trailing "Thinking…" placeholder
+       (which send() slices off — memory/skills were being lost). */
+    for(let i=msgs.length-1;i>=0;i--) if(msgs[i].role==='user'){
+      msgs[i]={role:'user',content:msgs[i].content+extra}; break; }
+  }
   return msgs;
 }
 
@@ -927,7 +1005,10 @@ function renderFiles(){
 }
 
 async function askBrain(messages){
-  return L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'');
+  const r=await L.callBrain(brain, keys[brain]||'', models[brain]||'', messages, (u,i)=>fetch(u,i), extras[brain]||'');
+  /* Model discovery (404) may have switched to a model this key can use. */
+  if(r.ok && r.modelUsed && r.modelUsed!==models[brain]){ models[brain]=r.modelUsed; persistKeys(); }
+  return r;
 }
 
 async function send(spoken){
@@ -980,7 +1061,12 @@ async function send(spoken){
     result = await makeBrowsePlan(text, true);
     c.messages[c.messages.length-1]={role:'assistant',content:result.message,proof:result.proof||''};
   } else {
-    result = await askBrain(contextMessages().slice(0,-1).concat([{role:'user',content:text}]));
+    /* contextMessages already ends with this user message (+memory/skills);
+       slice(0,-1) only drops the "Thinking…" placeholder. Appending the user
+       text again created duplicate consecutive user turns, which Gemini
+       rejects (HTTP 400 alternate user/model) while the single-message
+       connection test passed — "connects but does not work". */
+    result = await askBrain(contextMessages().slice(0,-1));
     c.messages[c.messages.length-1]={role:'assistant',content:result.ok?result.text:result.error,proof:result.proof||''};
     if(spoken && voiceOn && result.ok) speak(result.text);
   }
@@ -1137,7 +1223,11 @@ function renderKeys(openP){
 }
 async function testKey(p){
   keyMsg[p]='Saved \u2713 Testing direct connection to '+L.PROVIDERS[p].label+'\u2026'; renderKeys(p);
-  const r=await L.callBrain(p,keys[p]||'',models[p]||'',[{role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'');
+  /* Same callBrain/endpoint/model as chat, with a multi-turn history like a
+     real chat — so "Connected" means chat will work, not just one message. */
+  const r=await L.callBrain(p,keys[p]||'',models[p]||'',
+    [{role:'user',content:'Hi'},{role:'assistant',content:'Hello!'},
+     {role:'user',content:'Reply with exactly: OK'}],(u,i)=>fetch(u,i),extras[p]||'');
   if(r.ok && r.modelUsed && r.modelUsed!==models[p]){ models[p]=r.modelUsed; persistKeys(); }
   keyMsg[p]=r.ok?('Saved \u2713 Connected. '+r.proof):('Saved \u2713 but connection failed: '+r.error);
   renderKeys(p); renderBrain();
